@@ -3,7 +3,7 @@
 #include <Arduino.h>
 
 // Target: GOOUUU ESP32-S3-CAM N16R8.
-// Keep camera, SD, PSRAM and onboard LED pins reserved.
+// Camera is disabled. SD, PSRAM and onboard LED pins remain reserved.
 
 namespace BoardConfig {
     constexpr char NAME[] = "GOOUUU ESP32-S3-CAM N16R8";
