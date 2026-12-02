@@ -18,9 +18,6 @@ public:
     void drawSystemInfo();
     void drawList(const String& title, const std::vector<String>& items,
                   int selectedItem, const String& footer);
-    void drawCamera(const String& status);
-    bool drawCameraJpeg(const uint8_t* jpeg, size_t length,
-                        const String& status);
     bool drawJpegFromFS(fs::FS& filesystem, const String& path);
 
 private:
