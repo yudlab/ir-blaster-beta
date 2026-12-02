@@ -46,8 +46,7 @@ void TFTDisplay::drawHome(int selectedItem, const String& status) {
     drawMenuItem(40, "IR", selectedItem == 0);
     drawMenuItem(76, "Trackball", selectedItem == 1);
     drawMenuItem(112, "SD Toolbox", selectedItem == 2);
-    drawMenuItem(148, "Camera", selectedItem == 3);
-    drawMenuItem(184, "System Information", selectedItem == 4);
+    drawMenuItem(148, "System Information", selectedItem == 3);
     drawText(status, 8, 235, 1, ST77XX_GREEN, ST77XX_BLACK);
     drawText("Short: next   Long: select", 8, 270, 1, ST77XX_WHITE, ST77XX_BLACK);
 }
@@ -71,17 +70,7 @@ void TFTDisplay::drawList(const String& title, const std::vector<String>& items,
     drawText("Short: next  Long: open  Hold: back", 8, 281, 1, ST77XX_WHITE, ST77XX_BLACK);
 }
 
-void TFTDisplay::drawCamera(const String& status) {
-    _tft.setRotation(0);
-    _tft.fillScreen(ST77XX_BLACK);
-    drawHeader("CAMERA");
-    drawText("OV2640 camera", 12, 58, 2, ST77XX_WHITE, ST77XX_BLACK);
-    drawText(status, 12, 100, 1, ST77XX_YELLOW, ST77XX_BLACK);
-    drawText("Click: capture", 12, 220, 1, ST77XX_GREEN, ST77XX_BLACK);
-    drawText("Hold: exit camera", 12, 240, 1, ST77XX_WHITE, ST77XX_BLACK);
-}
-
-bool TFTDisplay::jpegOutput(int16_t x, int16_t y, uint16_t width,
+bool TFTDisplay::jpegOutputbool TFTDisplay::jpegOutput(int16_t x, int16_t y, uint16_t width,
                             uint16_t height, uint16_t* bitmap) {
     if (!_jpegTarget || !bitmap) return false;
     _jpegTarget->_tft.drawRGBBitmap(x, y, bitmap, width, height);
