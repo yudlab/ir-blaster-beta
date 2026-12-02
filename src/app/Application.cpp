@@ -86,17 +86,7 @@ void Application::begin() {
     Wire.setClock(I2CConfig::CLOCK_HZ);
     _sx1509PrimaryReady = sx1509Responds(I2CConfig::SX1509_PRIMARY_ADDRESS);
     _sx1509SecondaryReady = sx1509Responds(I2CConfig::SX1509_SECONDARY_ADDRESS);
-    if (_sx1509PrimaryReady) {
-        _trackballUsesExpander = sx1509ConfigureTrackball(I2CConfig::SX1509_PRIMARY_ADDRESS);
-        if (_trackballUsesExpander) {
-            sx1509ReadRegister(I2CConfig::SX1509_PRIMARY_ADDRESS,
-                               SX1509_REG_DATA_A, _expanderTrackballPrevious);
-            Serial0.println("[SX1509] Primary detected at 0x3E; trackball UP/DOWN/LEFT/RIGHT use IO0-IO3");
-        } else {
-            _sx1509PrimaryReady = false;
-            Serial0.println("[SX1509] Primary detected but configuration failed; trackball direction disabled.");
-        }
-    }
+    if (_sx1509PrimaryReady) Serial0.println("[SX1509] Primary detected at 0x3E (reserved for future expansion).");
     if (_sx1509SecondaryReady)
         Serial0.println("[SX1509] Secondary detected at 0x3F");
 
@@ -104,17 +94,19 @@ void Application::begin() {
     trackballDownEdges = 0;
     trackballLeftEdges = 0;
     trackballRightEdges = 0;
-    if (_trackballUsesExpander) {
-        Serial0.println("[TRACKBALL] UP/DOWN/LEFT/RIGHT=SX1509 IO0/IO1/IO2/IO3; BOOT=SELECT");
-    } else {
-        Serial0.println("[TRACKBALL] SX1509 #1 not detected; direction inputs disabled. BOOT remains SELECT.");
-    }
+    const int trackPins[] = {TrackballConfig::PIN_UP, TrackballConfig::PIN_DOWN, TrackballConfig::PIN_LEFT, TrackballConfig::PIN_RIGHT};
+    for (int pin : trackPins) pinMode(pin, INPUT_PULLUP);
+    const int ledPins[] = {TrackballConfig::PIN_LED_RED, TrackballConfig::PIN_LED_GREEN, TrackballConfig::PIN_LED_BLUE, TrackballConfig::PIN_LED_WHITE};
+    for (int pin : ledPins) { pinMode(pin, OUTPUT); digitalWrite(pin, LOW); }
+    _trackballPrevious = 0x0F;
+    Serial0.println("[TRACKBALL] UP=4 DOWN=5 LEFT=6 RIGHT=7; LED R=8 G=9 B=10 W=11; BOOT=SELECT");
     Serial0.println("[APP] Initialising TFT display...");
     _display.begin();
     Serial0.println("[APP] Initialising SD storage...");
     _storage.begin();
     Serial0.printf("[APP] SD mounted: %s\n", _storage.isMounted() ? "yes" : "no");
     _ir.begin();
+    if (!_ir.ready()) setTrackballError(true);
     Serial0.println("[IR] Type HELP in the USB serial monitor for remote/script commands.");
     render();
     Serial0.println("[APP] Initial screen rendered");
@@ -131,7 +123,7 @@ void Application::update() {
         _selectedItem = 0;
         render();
     }
-    if (_trackballUsesExpander) pollExpanderTrackball();
+    pollTrackball();
 
     // Drain trackball pulse counters outside the ISR. UP moves the selection
     // one item backwards; DOWN moves it one item forwards.
@@ -247,68 +239,53 @@ void Application::update() {
         const char key = static_cast<char>(Serial.read());
         if (key == '\r') continue;
         if (key == '\n') {
-            if (serialLine.length()) _ir.handleCommand(serialLine, Serial);
+            if (serialLine.startsWith("LED ")) { String cmd=serialLine.substring(4); cmd.trim(); cmd.toUpperCase(); if(cmd=="OFF"){for(int i=0;i<4;i++)setTrackballLed(i,false);_trackballError=false;} else if(cmd=="TEST"){for(int i=0;i<4;i++)setTrackballLed(i,true);} else {int ch=cmd=="R"?0:cmd=="G"?1:cmd=="B"?2:cmd=="W"?3:-1;if(ch>=0)setTrackballLed(ch,true);} } else if (serialLine.length()) _ir.handleCommand(serialLine, Serial);
             serialLine = "";
             continue;
         }
         if (!serialLine.length() && key == 'w') moveSelection(-1);
         else if (!serialLine.length() && key == 's') moveSelection(1);
         else if (!serialLine.length() && key == 'e') {
-            if (_screen == Screen::CAMERA) captureCameraImage();
-            else select();
+            select();
         }
         else if (!serialLine.length() && key == 'b') back();
         else if (serialLine.length() < 160) serialLine += key;
     }
 
-    if (_screen == Screen::CAMERA && _camera.isReady() &&
-        millis() - _lastCameraPreview >= 100) {
-        updateCameraPreview();
-        _lastCameraPreview = millis();
-    }
     if (millis() - _lastRefresh >= 250) _lastRefresh = millis();
 }
 
-void Application::pollExpanderTrackball() {
-    if (millis() - _lastExpanderPoll < TrackballConfig::EXPANDER_POLL_MS) return;
-    _lastExpanderPoll = millis();
+void Application::pollTrackball() {
+    if (millis() - _lastTrackballPoll < TrackballConfig::POLL_MS) return;
+    _lastTrackballPoll = millis();
+    uint8_t current = 0;
+    const int pins[] = {TrackballConfig::PIN_UP, TrackballConfig::PIN_DOWN,
+                        TrackballConfig::PIN_LEFT, TrackballConfig::PIN_RIGHT};
+    for (int i = 0; i < 4; ++i) if (digitalRead(pins[i]) == HIGH) current |= (1U << i);
+    const uint8_t falling = static_cast<uint8_t>(_trackballPrevious & ~current);
+    if (falling & (1U << 0)) { portENTER_CRITICAL(&trackballMux); if (trackballUpEdges < 1000) ++trackballUpEdges; portEXIT_CRITICAL(&trackballMux); }
+    if (falling & (1U << 1)) { portENTER_CRITICAL(&trackballMux); if (trackballDownEdges < 1000) ++trackballDownEdges; portEXIT_CRITICAL(&trackballMux); }
+    if (falling & (1U << 2)) { portENTER_CRITICAL(&trackballMux); if (trackballLeftEdges < 1000) ++trackballLeftEdges; portEXIT_CRITICAL(&trackballMux); }
+    if (falling & (1U << 3)) { portENTER_CRITICAL(&trackballMux); if (trackballRightEdges < 1000) ++trackballRightEdges; portEXIT_CRITICAL(&trackballMux); }
+    _trackballPrevious = current;
+}
 
-    uint8_t current = 0xFF;
-    if (!sx1509ReadRegister(I2CConfig::SX1509_PRIMARY_ADDRESS,
-                            SX1509_REG_DATA_A, current)) {
-        Serial0.println("[SX1509] Read failed; expander trackball temporarily unavailable");
-        return;
-    }
+void Application::setTrackballLed(int channel, bool on) {
+    const int pins[] = {TrackballConfig::PIN_LED_RED, TrackballConfig::PIN_LED_GREEN,
+                        TrackballConfig::PIN_LED_BLUE, TrackballConfig::PIN_LED_WHITE};
+    if (channel < 0 || channel > 3) return;
+    digitalWrite(pins[channel], on == TrackballConfig::LED_ACTIVE_HIGH ? HIGH : LOW);
+}
 
-    // Hall outputs idle HIGH and pulse LOW. Count each HIGH-to-LOW transition.
-    const uint8_t falling = static_cast<uint8_t>(_expanderTrackballPrevious & ~current);
-    if (falling & (1U << TrackballConfig::SX1509_PIN_UP)) {
-        portENTER_CRITICAL(&trackballMux);
-        if (trackballUpEdges < 1000) ++trackballUpEdges;
-        portEXIT_CRITICAL(&trackballMux);
-    }
-    if (falling & (1U << TrackballConfig::SX1509_PIN_DOWN)) {
-        portENTER_CRITICAL(&trackballMux);
-        if (trackballDownEdges < 1000) ++trackballDownEdges;
-        portEXIT_CRITICAL(&trackballMux);
-    }
-    if (falling & (1U << TrackballConfig::SX1509_PIN_LEFT)) {
-        portENTER_CRITICAL(&trackballMux);
-        if (trackballLeftEdges < 1000) ++trackballLeftEdges;
-        portEXIT_CRITICAL(&trackballMux);
-    }
-    if (falling & (1U << TrackballConfig::SX1509_PIN_RIGHT)) {
-        portENTER_CRITICAL(&trackballMux);
-        if (trackballRightEdges < 1000) ++trackballRightEdges;
-        portEXIT_CRITICAL(&trackballMux);
-    }
-    _expanderTrackballPrevious = current;
+void Application::setTrackballError(bool active) {
+    _trackballError = active;
+    setTrackballLed(0, active);
 }
 
 void Application::moveSelection(int direction) {
     int count = 1;
     switch (_screen) {
-        case Screen::HOME: count = 5; break;
+        case Screen::HOME: count = 4; break;
         case Screen::IR_MENU: count = 5; break;
         case Screen::IR_RUN_SOURCE: count = 2; break;
         case Screen::IR_SAVE_TARGET: count = _irItems.empty() ? 1 : static_cast<int>(_irItems.size()); break;
@@ -615,7 +592,6 @@ void Application::select() {
         }
         return;
     }
-    if (_screen == Screen::CAMERA) { captureCameraImage(); return; }
     if (_screen == Screen::IMAGE_VIEWER) { back(); return; }
     if (_screen == Screen::SD_RESULT || _screen == Screen::SD_INFO ||
         _screen == Screen::SYSTEM_INFO || _screen == Screen::MESSAGE) {
@@ -702,11 +678,6 @@ void Application::back() {
         render();
         return;
     }
-    if (_screen == Screen::CAMERA) {
-        _camera.end();
-        returnHome();
-        return;
-    }
     if (_screen == Screen::IMAGE_VIEWER) {
         _currentPath = _viewerReturnPath;
         _screen = Screen::SD_BROWSER;
@@ -749,67 +720,9 @@ void Application::openHomeItem() {
             _screen = Screen::SD_TOOLBOX;
             _selectedItem = 0;
             break;
-        case 3:
-            Serial0.println("[APP] Camera menu selected");
-            _screen = Screen::CAMERA;
-            _cameraStatus = "Initialising camera...";
-            render();
-            Serial0.println("[APP] Calling CameraService::begin()");
-            if (_camera.begin()) {
-                Serial0.println("[APP] Camera initialised; requesting first preview frame");
-                _cameraStatus = "Live preview | click to save";
-                updateCameraPreview();
-                _lastCameraPreview = millis();
-            } else {
-                Serial0.println("[APP] Camera initialisation failed");
-                _cameraStatus = "Camera init failed. Click to retry.";
-                render();
-            }
-            return;
-        case 4: _screen = Screen::SYSTEM_INFO; break;
+        case 3: _screen = Screen::SYSTEM_INFO; break;
     }
     render();
-}
-
-void Application::updateCameraPreview() {
-    Serial0.println("[APP] updateCameraPreview() called");
-    if (_camera.drawPreview(_display, _cameraStatus)) {
-        Serial0.println("[APP] Camera JPEG decoded directly to TFT");
-    } else {
-        Serial0.println("[APP] Preview frame unavailable; showing status screen");
-        _cameraStatus = "Preview frame unavailable";
-        _display.drawCamera(_cameraStatus);
-    }
-}
-
-void Application::captureCameraImage() {
-    if (!_camera.isReady()) {
-        _cameraStatus = _camera.begin()
-            ? "Camera ready; starting preview..."
-            : "Camera init failed. Check serial log.";
-        render();
-        return;
-    }
-
-    if (!_storage.isMounted() && !_storage.begin()) {
-        _cameraStatus = "SD unavailable - check card";
-        render();
-        return;
-    }
-
-    String savedPath;
-    if (_camera.captureAndSave(_storage, savedPath)) {
-        _cameraStatus = "Saved " + savedPath;
-        Serial.println("[CAM] Capture complete; preview continues");
-    } else {
-        _cameraStatus = "Capture failed - see serial log";
-    }
-    // Capture feedback is shown immediately; the live preview resumes on the
-    // next update tick without requiring another button press.
-    if (!_camera.drawPreview(_display, _cameraStatus)) {
-        _display.drawCamera(_cameraStatus);
-    }
-    _lastCameraPreview = millis();
 }
 
 void Application::runSDAction(int action) {
@@ -1075,9 +988,6 @@ void Application::render() {
             _display.drawList("DELETE SELECTED?", choices, _selectedItem, _pendingDeletePath);
             break;
         }
-        case Screen::CAMERA:
-            if (!_camera.isReady()) _display.drawCamera(_cameraStatus);
-            break;
         case Screen::IMAGE_VIEWER:
             if (!_display.drawJpegFromFS(SD_MMC, _viewingImagePath)) {
                 _display.drawMessage("IMAGE ERROR", "Could not decode JPEG.\nLong press to return.");
