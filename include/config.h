@@ -75,7 +75,6 @@ namespace SDConfig {
 }
 
 namespace ReservedPins {
-    constexpr int CAMERA[] = {4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18};
     constexpr int SD_CARD[] = {38, 39, 40};
     constexpr int RGB_LED = 48;
     // GPIO26-37 are connected to flash/PSRAM resources on N16R8 modules.
