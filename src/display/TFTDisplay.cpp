@@ -70,36 +70,10 @@ void TFTDisplay::drawList(const String& title, const std::vector<String>& items,
     drawText("Short: next  Long: open  Hold: back", 8, 281, 1, ST77XX_WHITE, ST77XX_BLACK);
 }
 
-bool TFTDisplay::jpegOutputbool TFTDisplay::jpegOutput(int16_t x, int16_t y, uint16_t width,
+bool TFTDisplay::jpegOutput(int16_t x, int16_t y, uint16_t width,
                             uint16_t height, uint16_t* bitmap) {
     if (!_jpegTarget || !bitmap) return false;
     _jpegTarget->_tft.drawRGBBitmap(x, y, bitmap, width, height);
-    return true;
-}
-
-bool TFTDisplay::drawCameraJpeg(const uint8_t* jpeg, size_t length,
-                                const String& status) {
-    if (!jpeg || length < 4) return false;
-
-    _tft.setRotation(1);
-    _tft.fillScreen(ST77XX_BLACK);
-
-    // TJpg_Decoder decodes in small MCU blocks and sends each block directly
-    // to the display. This avoids allocating a 320x240x16-bit RGB565 buffer.
-    _jpegTarget = this;
-    TJpgDec.setJpgScale(1);
-    TJpgDec._swap = false;
-    TJpgDec.setCallback(jpegOutput);
-    const JRESULT result = TJpgDec.drawJpg(0, 0, jpeg,
-                                           static_cast<uint32_t>(length));
-    _jpegTarget = nullptr;
-
-    if (result != JDR_OK) return false;
-
-    _tft.fillRect(0, 220, 320, 20, ST77XX_BLACK);
-    _tft.setTextWrap(false);
-    drawText(status, 4, 226, 1, ST77XX_WHITE, ST77XX_BLACK);
-    _tft.setTextWrap(true);
     return true;
 }
 
@@ -137,7 +111,6 @@ void TFTDisplay::drawSystemInfo() {
     drawText("Flash: " + String(ESP.getFlashChipSize() / (1024 * 1024)) + " MB", 8, 78, 1, ST77XX_WHITE, ST77XX_BLACK);
     drawText("Free heap: " + String(ESP.getFreeHeap() / 1024) + " KB", 8, 106, 1, ST77XX_WHITE, ST77XX_BLACK);
     drawText(String("PSRAM: ") + (psramFound() ? "Available" : "Not found"), 8, 134, 1, ST77XX_WHITE, ST77XX_BLACK);
-    drawText("Camera: OV2640", 8, 162, 1, ST77XX_WHITE, ST77XX_BLACK);
     drawText("SD: SDMMC 1-bit", 8, 190, 1, ST77XX_WHITE, ST77XX_BLACK);
     drawText("Contains/accesses irdb by Simon Peter and contributors, used under permission. For licensing details and for information on how to contribute to the database, see https://github.com/probonopd/irdb",
              8, 214, 1, ST77XX_YELLOW, ST77XX_BLACK);
