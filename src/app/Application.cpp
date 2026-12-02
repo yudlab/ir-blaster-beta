@@ -140,7 +140,7 @@ void Application::update() {
     portEXIT_CRITICAL(&trackballMux);
 
     // Apply the net movement in one redraw, even if several pulses arrived
-    // while the display or camera was busy.
+    // while the display was busy.
     const int trackballMovement = static_cast<int>(downEdges) - static_cast<int>(upEdges);
     if (trackballMovement != 0) {
         Serial.printf("[TRACKBALL] UP=%u DOWN=%u movement=%d\n",
