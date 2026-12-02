@@ -3,7 +3,6 @@
 #include <Arduino.h>
 #include <vector>
 
-#include "camera/CameraService.h"
 #include "display/TFTDisplay.h"
 #include "storage/StorageManager.h"
 #include "ir/IRService.h"
@@ -21,12 +20,11 @@ private:
         HOME, IR_MENU, IR_RUN_SOURCE, IR_SAVE_TARGET, IR_SAVE_WAIT, IR_STATUS, IR_SAVED_REMOTES,
         IR_SAVED_BUTTONS, IR_DATABASE, IR_SCRIPTS, IR_UNIVERSAL, IR_BUTTON_ACTION, IR_SHORTCUTS,
         SD_TOOLBOX, SD_BROWSER, SD_INFO, SD_RESULT,
-        SD_FORMAT_CONFIRM, SD_DELETE_CONFIRM, CAMERA, IMAGE_VIEWER, SYSTEM_INFO, MESSAGE
+        SD_FORMAT_CONFIRM, SD_DELETE_CONFIRM, IMAGE_VIEWER, SYSTEM_INFO, MESSAGE
     };
 
     TFTDisplay _display;
     StorageManager _storage;
-    CameraService _camera;
     IRService _ir;
 
     Screen _screen = Screen::HOME;
@@ -34,7 +32,6 @@ private:
     int _selectedFile = 0;
     int _viewerReturnSelection = 0;
     uint32_t _lastRefresh = 0;
-    uint32_t _lastCameraPreview = 0;
     bool _buttonStableState = true;
     uint32_t _buttonLastAcceptedChange = 0;
     uint32_t _buttonPressedAt = 0;
@@ -44,7 +41,6 @@ private:
     bool _buttonSecondClickCandidate = false;
     String _currentPath = "/";
     String _viewerReturnPath = "/";
-    String _cameraStatus = "Starting camera...";
     String _viewingImagePath;
     Screen _resultReturnScreen = Screen::SD_TOOLBOX;
     int _resultReturnSelection = 0;
@@ -74,8 +70,6 @@ private:
     bool _buttonActionIsUniversal = false;
 
     void render();
-    void updateCameraPreview();
-    void captureCameraImage();
     void openImageViewer(const String& path);
     void openHomeItem();
     void refreshDirectory();
@@ -83,11 +77,13 @@ private:
     void returnHome();
     void runSDAction(int action);
     void showResult(const String& title, const String& body);
-    void pollExpanderTrackball();
+    void pollTrackball();
+    void setTrackballLed(int channel, bool on);
+    void setTrackballError(bool active);
 
     bool _sx1509PrimaryReady = false;
     bool _sx1509SecondaryReady = false;
-    bool _trackballUsesExpander = false;
-    uint8_t _expanderTrackballPrevious = 0xFF;
-    uint32_t _lastExpanderPoll = 0;
+    uint8_t _trackballPrevious = 0x0F;
+    uint32_t _lastTrackballPoll = 0;
+    bool _trackballError = false;
 };
