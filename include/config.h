@@ -50,16 +50,20 @@ namespace IRConfig {
     constexpr uint32_t DEFAULT_CARRIER_HZ = 38000;
 }
 
-// BlackBerry Hall-effect trackball. Direction signals are on SX1509 #1.
-// GPIO1/2 are reserved for IR TX/RX; BOOT remains the select button.
+// BlackBerry Hall-effect trackball. Camera is removed; all eight signals use freed GPIOs.
+// Direction outputs are active-low Hall pulses. Each LED channel has its own GPIO.
 namespace TrackballConfig {
-    constexpr int PIN_UP = -1;
-    constexpr int PIN_DOWN = -1;
-    constexpr uint8_t SX1509_PIN_UP = 0;
-    constexpr uint8_t SX1509_PIN_DOWN = 1;
-    constexpr uint8_t SX1509_PIN_LEFT = 2;
-    constexpr uint8_t SX1509_PIN_RIGHT = 3;
-    constexpr uint32_t EXPANDER_POLL_MS = 2;
+    constexpr int PIN_UP = 4;
+    constexpr int PIN_DOWN = 5;
+    constexpr int PIN_LEFT = 6;
+    constexpr int PIN_RIGHT = 7;
+    constexpr int PIN_LED_RED = 8;
+    constexpr int PIN_LED_GREEN = 9;
+    constexpr int PIN_LED_BLUE = 10;
+    constexpr int PIN_LED_WHITE = 11;
+    constexpr bool INPUT_ACTIVE_LOW = true;
+    constexpr bool LED_ACTIVE_HIGH = true;
+    constexpr uint32_t POLL_MS = 2;
 }
 
 // GOOUUU onboard microSD slot: SD_MMC, 1-bit mode.
@@ -68,25 +72,6 @@ namespace SDConfig {
     constexpr int PIN_CLK = 39;
     constexpr int PIN_D0 = 40;
     constexpr char MOUNT_POINT[] = "/sdcard";
-}
-
-namespace CameraConfig {
-    constexpr int PIN_SIOD = 4;
-    constexpr int PIN_SIOC = 5;
-    constexpr int PIN_VSYNC = 6;
-    constexpr int PIN_HREF = 7;
-    constexpr int PIN_Y2 = 11;
-    constexpr int PIN_Y3 = 9;
-    constexpr int PIN_Y4 = 8;
-    constexpr int PIN_Y5 = 10;
-    constexpr int PIN_Y6 = 12;
-    constexpr int PIN_Y7 = 18;
-    constexpr int PIN_Y8 = 17;
-    constexpr int PIN_Y9 = 16;
-    constexpr int PIN_PCLK = 13;
-    constexpr int PIN_XCLK = 15;
-    constexpr int PIN_PWDN = -1;
-    constexpr int PIN_RESET = -1;
 }
 
 namespace ReservedPins {
