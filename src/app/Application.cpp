@@ -315,7 +315,8 @@ void Application::moveSelection(int direction) {
     }
     _selectedItem = (_selectedItem + direction + count) % count;
     if (_screen == Screen::SD_BROWSER) _selectedFile = _selectedItem;
-    render();
+    // Keep the current screen intact and repaint only the affected menu rows.
+    _display.updateSelection(_selectedItem);
 }
 
 void Application::select() {
