@@ -20,8 +20,8 @@ void setup() {
     Serial0.println("================================================");
     Serial0.println("ESP IR Blaster booting");
     Serial0.printf("Board: %s\n", BoardConfig::NAME);
-    Serial0.printf("CPU: %u MHz | Free heap: %u | PSRAM: %u\n",
-                   getCpuFrequencyMhz(),
+    Serial0.printf("CPU: %lu MHz | Free heap: %u | PSRAM: %u\n",
+                   static_cast<unsigned long>(getCpuFrequencyMhz()),
                    static_cast<unsigned>(ESP.getFreeHeap()),
                    static_cast<unsigned>(ESP.getFreePsram()));
     Serial0.println("Verbose UART logging: enabled (UART0 / Serial0)");
