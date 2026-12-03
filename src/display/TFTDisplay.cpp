@@ -59,7 +59,7 @@ void TFTDisplay::drawHome(int selectedItem, const String& status) {
     drawMenuItem(96, "SD Toolbox", selectedItem == 2);
     drawMenuItem(126, "System Information", selectedItem == 3);
     drawMenuItem(156, "Mouse", selectedItem == 4);
-    drawMenuItem(186, "Keyboard", selectedItem == 5);
+    drawMenuItem(180, "Keyboard", selectedItem == 5);
     drawText(status, 8, 218, 1, ST77XX_GREEN, ST77XX_BLACK);
 }
 
@@ -88,7 +88,7 @@ void TFTDisplay::updateSelection(int selectedItem) {
 
     if (_menuMode == MenuMode::HOME) {
         const char* labels[] = {"IR", "Trackball", "SD Toolbox", "System Information", "Mouse", "Keyboard"};
-        const int rowY[] = {36, 66, 96, 126, 156, 186};
+        const int rowY[] = {36, 66, 96, 126, 156, 180};
         if (_lastSelected >= 0 && _lastSelected < 6)
             drawMenuItem(rowY[_lastSelected], labels[_lastSelected], false);
         if (selectedItem >= 0 && selectedItem < 6)
