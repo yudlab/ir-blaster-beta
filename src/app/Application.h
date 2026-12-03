@@ -17,7 +17,7 @@ public:
 
 private:
     enum class Screen {
-        HOME, MOUSE_MENU, MOUSE_MODE, MOUSE_SENSITIVITY, IR_MENU, IR_RUN_SOURCE, IR_SAVE_TARGET, IR_SAVE_WAIT, IR_STATUS, IR_SAVED_REMOTES,
+        HOME, MOUSE_MENU, MOUSE_MODE, MOUSE_SENSITIVITY, KEYBOARD_MENU, KEYBOARD_FILES, IR_MENU, IR_RUN_SOURCE, IR_SAVE_TARGET, IR_SAVE_WAIT, IR_STATUS, IR_SAVED_REMOTES,
         IR_SAVED_BUTTONS, IR_DATABASE, IR_SCRIPTS, IR_UNIVERSAL, IR_BUTTON_ACTION, IR_SHORTCUTS,
         SD_TOOLBOX, SD_BROWSER, SD_INFO, SD_RESULT,
         SD_FORMAT_CONFIRM, SD_DELETE_CONFIRM, IMAGE_VIEWER, SYSTEM_INFO, MESSAGE
@@ -82,6 +82,9 @@ private:
     void setTrackballError(bool active);
     void loadMouseSettings();
     void saveMouseSettings();
+    void loadKeyboardFiles();
+    void runKeyboardFile(const String& path);
+    std::vector<StorageEntry> _keyboardFiles;
 
     bool _sx1509PrimaryReady = false;
     bool _sx1509SecondaryReady = false;
