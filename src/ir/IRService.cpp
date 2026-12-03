@@ -341,8 +341,10 @@ void IRService::listCopyBrands(std::vector<String>& items) {
 bool IRService::beginCopyBrand(const String& brand) {
     _copyActive = false;
     _copyCaptures.clear();
-    _copyBrand = safeName(brand);
-    if (!_copyBrand.length() || !SD_MMC.exists(childPath("/codes", _copyBrand))) return false;
+    _copyBrand = brand;
+    _copyBrand.trim();
+    if (!_copyBrand.length() || _copyBrand.indexOf('/') >= 0 || _copyBrand.indexOf('\\') >= 0 ||
+        !SD_MMC.exists(childPath("/codes", _copyBrand))) return false;
     _copyRemote = safeName("Copy_" + _copyBrand + "_" + String(millis()));
     if (!ensureRemote(_copyRemote)) return false;
     _copyActive = true;
@@ -423,8 +425,13 @@ bool IRService::identifyCopiedRemote(String& modelPath, uint8_t& matchedButtons)
                                 if (!valid) continue;
                                 for (size_t i = 0; i < _copyCaptures.size(); ++i) {
                                     const auto& got = _copyCaptures[i];
+                                    bool sameBits = got.bits == expected.bits;
+                                    // RC5 has a per-frame toggle bit; it changes between key presses
+                                    // and must not be treated as a different command.
+                                    if (expected.protocol_id == esp32irpk::IRProtocolID::RC5)
+                                        sameBits = ((got.bits ^ expected.bits) & ~(1ULL << 11)) == 0;
                                     if (got.protocol == static_cast<uint16_t>(expected.protocol_id) &&
-                                        got.bitLength == expected.bit_length && got.bits == expected.bits)
+                                        got.bitLength == expected.bit_length && sameBits)
                                         score |= static_cast<uint8_t>(1U << i);
                                 }
                             }
