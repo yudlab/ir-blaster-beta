@@ -345,7 +345,7 @@ void Application::update() {
         _buttonHoldHandled = true;
         _buttonPendingClick = false;
         _buttonSecondClickCandidate = false;
-        if (_screen == Screen::IR_SAVE_WAIT) _ir.cancelScreenLearn();
+        if (_screen == Screen::IR_SAVE_WAIT || _screen == Screen::IR_COPY_WAIT) _ir.cancelScreenLearn();
         Serial.println("[BTN] Hold -> Home");
         returnHome();
     }
@@ -966,7 +966,7 @@ void Application::back() {
         return;
     }
     if (_screen == Screen::IR_STATUS || _screen == Screen::IR_SAVE_WAIT || _screen == Screen::IR_COPY_WAIT) {
-        if (_screen == Screen::IR_SAVE_WAIT) _ir.cancelScreenLearn();
+        if (_screen == Screen::IR_SAVE_WAIT || _screen == Screen::IR_COPY_WAIT) _ir.cancelScreenLearn();
         _screen = Screen::IR_MENU;
         _selectedItem = 0;
         render();
@@ -1010,7 +1010,7 @@ void Application::back() {
             _screen = Screen::IR_MENU;
             _selectedItem = 2;
         }
-        _selectedItem = 0;
+        _selectedItem = (_screen == Screen::IR_MENU) ? 2 : 0;
         render();
         return;
     }
