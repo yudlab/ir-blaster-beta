@@ -233,6 +233,16 @@ void IRService::poll() {
                    result.truncated() ? "yes" : "no");
     if (_learning) {
         const bool saved = saveCapture(result, _learnRemote, _learnButton);
+        if (_copyActive && saved) {
+            const auto* bits = result.bits();
+            if (bits && bits->protocol_id != esp32irpk::IRProtocolID::UNKNOWN && !bits->isRepeat()) {
+                CopyCapture capture;
+                capture.protocol = static_cast<uint16_t>(bits->protocol_id);
+                capture.bitLength = bits->bit_length;
+                capture.bits = bits->bits;
+                _copyCaptures.push_back(capture);
+            }
+        }
         _lastCaptureSucceeded = saved;
         _captureFinished = true;
         _lastCaptureLabel = _learnRemote + "/" + _learnButton;
@@ -323,7 +333,147 @@ String IRService::nextRemoteName() {
     return "";
 }
 
+
+void IRService::listCopyBrands(std::vector<String>& items) {
+    listUniversalBrands(items, 0, 256, nullptr);
+}
+
+bool IRService::beginCopyBrand(const String& brand) {
+    _copyActive = false;
+    _copyCaptures.clear();
+    _copyBrand = safeName(brand);
+    if (!_copyBrand.length() || !SD_MMC.exists(childPath("/codes", _copyBrand))) return false;
+    _copyRemote = safeName("Copy_" + _copyBrand + "_" + String(millis()));
+    if (!ensureRemote(_copyRemote)) return false;
+    _copyActive = true;
+    return true;
+}
+
+bool IRService::beginCopyCapture(const String& button) {
+    if (!_copyActive || !_ready || !SD_MMC.cardType()) return false;
+    _captureFinished = false;
+    _lastCaptureSucceeded = false;
+    _learnRemote = _copyRemote;
+    _learnButton = safeName(button);
+    if (!_learnButton.length()) return false;
+    _learning = true;
+    return true;
+}
+
+bool IRService::identifyCopiedRemote(String& modelPath, uint8_t& matchedButtons) {
+    modelPath = "";
+    matchedButtons = 0;
+    if (!_copyActive || _copyCaptures.size() < 3) return false;
+    uint8_t best = 0;
+    const String rootPath = childPath("/codes", _copyBrand);
+    File root = SD_MMC.open(rootPath);
+    if (!root || !root.isDirectory()) { if (root) root.close(); return false; }
+    File category = root.openNextFile();
+    while (category) {
+        if (category.isDirectory()) {
+            String categoryName = String(category.name());
+            int slash = categoryName.lastIndexOf('/');
+            if (slash >= 0) categoryName = categoryName.substring(slash + 1);
+            String categoryPath = childPath(rootPath, categoryName);
+            File models = SD_MMC.open(categoryPath);
+            if (models && models.isDirectory()) {
+                File model = models.openNextFile();
+                while (model) {
+                    String name = String(model.name());
+                    bool isCsv = !model.isDirectory() && name.endsWith(".csv");
+                    model.close();
+                    if (isCsv) {
+                        String base = name.substring(name.lastIndexOf('/') + 1);
+                        String path = childPath(categoryPath, base);
+                        File csv = SD_MMC.open(path, FILE_READ);
+                        uint8_t score = 0;
+                        if (csv) {
+                            char line[CSV_LINE_CAPACITY], fields[5][CSV_FIELD_CAPACITY];
+                            while (csv.available()) {
+                                if (!readCsvLine(csv, line, sizeof(line))) continue;
+                                stripCsvBom(line);
+                                char* p = line;
+                                while (*p && isspace(static_cast<unsigned char>(*p))) ++p;
+                                if (!*p || strncmp(p, "functionname,", 13) == 0 ||
+                                    !parseCsvFieldsFixed(p, fields)) continue;
+                                String protocol(fields[1]); protocol.trim(); protocol.toUpperCase();
+                                long device = atol(fields[2]), subdevice = atol(fields[3]), function = atol(fields[4]);
+                                esp32irpk::IRDecodedBits expected{};
+                                bool valid = true;
+                                if (protocol == "NEC" || protocol == "NECX2") {
+                                    valid = device >= 0 && device <= 255 && subdevice >= -1 && subdevice <= 255 && function >= 0 && function <= 255;
+                                    if (valid) expected = esp32irpk::bits::nec(static_cast<uint16_t>(device | ((subdevice < 0 ? 0 : subdevice) << 8)), static_cast<uint8_t>(function));
+                                } else if (protocol == "SONY12" || protocol == "SONY15" || protocol == "SONY20") {
+                                    valid = device >= 0 && function >= 0 && function <= 127;
+                                    uint32_t data = static_cast<uint32_t>(function) | (static_cast<uint32_t>(device) << 7);
+                                    if (valid && protocol == "SONY12" && device <= 31) expected = esp32irpk::bits::sony12(data);
+                                    else if (valid && protocol == "SONY15" && device <= 255) expected = esp32irpk::bits::sony15(data);
+                                    else if (valid && protocol == "SONY20" && device <= 8191) expected = esp32irpk::bits::sony20(data);
+                                    else valid = false;
+                                } else if (protocol == "JVC") {
+                                    valid = device >= 0 && device <= 255 && function >= 0 && function <= 255;
+                                    if (valid) expected = esp32irpk::bits::jvc(static_cast<uint8_t>(device), static_cast<uint8_t>(function));
+                                } else if (protocol == "RC5") {
+                                    valid = device >= 0 && device <= 31 && function >= 0 && function <= 63;
+                                    if (valid) expected = esp32irpk::bits::rc5(static_cast<uint16_t>(0x3000U | (device << 6) | function));
+                                } else if (protocol == "SAMSUNG32") {
+                                    valid = device >= 0 && device <= 255 && subdevice >= -1 && subdevice <= 255 && function >= 0 && function <= 65535;
+                                    if (valid) expected = esp32irpk::bits::samsung32(static_cast<uint16_t>(device | ((subdevice < 0 ? 0 : subdevice) << 8)), static_cast<uint16_t>(function));
+                                } else valid = false;
+                                if (!valid) continue;
+                                for (size_t i = 0; i < _copyCaptures.size(); ++i) {
+                                    const auto& got = _copyCaptures[i];
+                                    if (got.protocol == static_cast<uint16_t>(expected.protocol_id) &&
+                                        got.bitLength == expected.bit_length && got.bits == expected.bits)
+                                        score |= static_cast<uint8_t>(1U << i);
+                                }
+                            }
+                            csv.close();
+                        }
+                        uint8_t count = 0;
+                        for (uint8_t v = score; v; v &= static_cast<uint8_t>(v - 1)) ++count;
+                        if (count > best) { best = count; modelPath = path; }
+                    }
+                    model = models.openNextFile();
+                    yield();
+                }
+                models.close();
+            }
+        }
+        category.close();
+        category = root.openNextFile();
+        yield();
+    }
+    root.close();
+    matchedButtons = best;
+    return best >= 3 && modelPath.length();
+}
+
+bool IRService::addCopiedModelShortcuts(const String& modelPath) {
+    File csv = SD_MMC.open(modelPath, FILE_READ);
+    if (!csv) return false;
+    char line[CSV_LINE_CAPACITY], fields[5][CSV_FIELD_CAPACITY];
+    size_t row = 0;
+    bool any = false, ok = true;
+    while (csv.available()) {
+        if (!readCsvLine(csv, line, sizeof(line))) continue;
+        stripCsvBom(line);
+        char* p = line;
+        while (*p && isspace(static_cast<unsigned char>(*p))) ++p;
+        if (!*p || strncmp(p, "functionname,", 13) == 0 || !parseCsvFieldsFixed(p, fields)) continue;
+        if (fields[0][0]) {
+            if (addUniversalShortcut(modelPath, row, String(fields[0]))) any = true;
+            else ok = false;
+        }
+        ++row;
+    }
+    csv.close();
+    _copyActive = false;
+    return any && ok;
+}
+
 void IRService::cancelScreenLearn() {
+    _copyActive = false;
     _learning = false;
     _learnRemote = "";
     _learnButton = "";
