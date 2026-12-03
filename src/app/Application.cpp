@@ -9,8 +9,10 @@
 namespace {
 USBHIDMouse UsbMouse;
 bool usbMouseStarted = false;
-constexpr int MOUSE_PIXELS_PER_PULSE = 6;
 constexpr uint32_t MOUSE_EXIT_HOLD_MS = 1500;
+constexpr uint8_t MOUSE_SENSITIVITY_LEVELS = 4;
+constexpr float MOUSE_BASE_SPEED[MOUSE_SENSITIVITY_LEVELS] = {6.0f, 12.0f, 18.0f, 26.0f};
+constexpr float MOUSE_MAX_ACCELERATION = 2.2f;
 
 constexpr uint8_t SX1509_REG_DIR_B = 0x0E;
 constexpr uint8_t SX1509_REG_DIR_A = 0x0F;
@@ -155,11 +157,29 @@ void Application::update() {
     // Apply the net movement in one redraw, even if several pulses arrived
     // while the display was busy.
     if (_mouseMode) {
-        const int mouseX = (static_cast<int>(rightEdges) - static_cast<int>(leftEdges)) * MOUSE_PIXELS_PER_PULSE;
-        const int mouseY = (static_cast<int>(downEdges) - static_cast<int>(upEdges)) * MOUSE_PIXELS_PER_PULSE;
-        if (mouseX || mouseY) {
-            UsbMouse.move(static_cast<int8_t>(constrain(mouseX, -127, 127)),
-                          static_cast<int8_t>(constrain(mouseY, -127, 127)));
+        const int pulseX = static_cast<int>(rightEdges) - static_cast<int>(leftEdges);
+        const int pulseY = static_cast<int>(downEdges) - static_cast<int>(upEdges);
+        const uint32_t now = millis();
+        const uint32_t elapsed = _lastMouseMovementAt ? max<uint32_t>(1, now - _lastMouseMovementAt) : 50;
+        const uint32_t pulseCount = abs(pulseX) + abs(pulseY);
+        if (pulseCount) {
+            // Smooth progressive acceleration: gentle for slow, precise movement,
+            // faster for rapid rolling. Clamp the multiplier to avoid sudden jumps.
+            const float pulsesPerSecond = (pulseCount * 1000.0f) / elapsed;
+            const float acceleration = min(MOUSE_MAX_ACCELERATION,
+                1.0f + (pulsesPerSecond / 35.0f));
+            const float speed = MOUSE_BASE_SPEED[_mouseSensitivity] * acceleration;
+            _mouseRemainderX += pulseX * speed;
+            _mouseRemainderY += pulseY * speed;
+            const int moveX = static_cast<int>(_mouseRemainderX);
+            const int moveY = static_cast<int>(_mouseRemainderY);
+            _mouseRemainderX -= moveX;
+            _mouseRemainderY -= moveY;
+            if (moveX || moveY) {
+                UsbMouse.move(static_cast<int8_t>(constrain(moveX, -127, 127)),
+                              static_cast<int8_t>(constrain(moveY, -127, 127)));
+            }
+            _lastMouseMovementAt = now;
         }
     } else {
         const int trackballMovement = static_cast<int>(downEdges) - static_cast<int>(upEdges);
@@ -336,7 +356,8 @@ void Application::setTrackballError(bool active) {
 void Application::moveSelection(int direction) {
     int count = 1;
     switch (_screen) {
-        case Screen::HOME: count = 5; break;
+        case Screen::HOME: count = 6; break;
+        case Screen::MOUSE_SENSITIVITY: count = MOUSE_SENSITIVITY_LEVELS; break;
         case Screen::IR_MENU: count = 5; break;
         case Screen::IR_RUN_SOURCE: count = 2; break;
         case Screen::IR_SAVE_TARGET: count = _irItems.empty() ? 1 : static_cast<int>(_irItems.size()); break;
@@ -366,6 +387,14 @@ void Application::moveSelection(int direction) {
 
 void Application::select() {
     if (_screen == Screen::HOME) { openHomeItem(); return; }
+    if (_screen == Screen::MOUSE_SENSITIVITY) {
+        _mouseSensitivity = constrain(_selectedItem, 0, MOUSE_SENSITIVITY_LEVELS - 1);
+        _screen = Screen::HOME;
+        _selectedItem = 5;
+        Serial0.printf("[MOUSE] Sensitivity set to level %d\n", _mouseSensitivity + 1);
+        render();
+        return;
+    }
 
     if (_screen == Screen::IR_MENU) {
         if (!_storage.isMounted() && !_storage.begin()) {
@@ -661,6 +690,12 @@ void Application::select() {
 }
 
 void Application::back() {
+    if (_screen == Screen::MOUSE_SENSITIVITY) {
+        _screen = Screen::HOME;
+        _selectedItem = 5;
+        render();
+        return;
+    }
     if (_screen == Screen::MOUSE_MODE) {
         if (_mouseButtonActive) UsbMouse.release(MOUSE_LEFT);
         _mouseButtonActive = false;
@@ -788,6 +823,10 @@ void Application::openHomeItem() {
             _mouseButtonActive = false;
             _screen = Screen::MOUSE_MODE;
             Serial0.println("[USB] Mouse Mode active; trackball controls pointer");
+            break;
+        case 5:
+            _screen = Screen::MOUSE_SENSITIVITY;
+            _selectedItem = _mouseSensitivity;
             break;
     }
     render();
@@ -955,6 +994,14 @@ void Application::render() {
             _display.drawMessage("MOUSE MODE",
                 "USB HID mouse active.\nMove trackball to move pointer.\nBOOT: left click / drag.\nHold BOOT 1.5s: exit.");
             break;
+        case Screen::MOUSE_SENSITIVITY: {
+            const std::vector<String> levels = {
+                "Slow", "Normal", "Fast (default)", "Very Fast"
+            };
+            _display.drawList("MOUSE SENSITIVITY", levels, _selectedItem,
+                              "Select pointer speed");
+            break;
+        }
         case Screen::IR_MENU: {
             const std::vector<String> items = {"Save IR", "Universal Remote", "Remote Shortcuts", "Run IR Code", "Scripts"};
             _display.drawList("IR", items, _selectedItem, _ir.ready() ? "IR RX/TX READY" : "IR HARDWARE NOT READY");
