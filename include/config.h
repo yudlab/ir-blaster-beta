@@ -13,6 +13,8 @@ namespace BoardConfig {
 namespace DisplayConfig {
     constexpr int WIDTH = 240;
     constexpr int HEIGHT = 320;
+    // ST7789 landscape orientation (320 x 240 after rotation).
+    constexpr uint8_t ROTATION = 1;
     constexpr int PIN_SCLK = 42;
     constexpr int PIN_MOSI = 41;
     constexpr int PIN_MISO = -1;
