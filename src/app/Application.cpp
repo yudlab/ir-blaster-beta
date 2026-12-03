@@ -3,6 +3,8 @@
 #include "driver/gpio.h"
 #include "esp_timer.h"
 #include <Wire.h>
+#include "USB.h"
+#include "USBHIDMouse.h"
 
 namespace {
 constexpr uint8_t SX1509_REG_DIR_B = 0x0E;
@@ -72,6 +74,12 @@ void IRAM_ATTR onBootButtonEdge() {
 
 void Application::begin() {
     Serial0.println("[APP] Application::begin() starting");
+    if (!usbMouseStarted) {
+        UsbMouse.begin();
+        USB.begin();
+        usbMouseStarted = true;
+        Serial0.println("[USB] HID mouse interface initialised");
+    }
     pinMode(InputConfig::PIN_BOOT, INPUT_PULLUP);
     _buttonStableState = digitalRead(InputConfig::PIN_BOOT);
     _buttonLastAcceptedChange = millis();
@@ -141,14 +149,23 @@ void Application::update() {
 
     // Apply the net movement in one redraw, even if several pulses arrived
     // while the display was busy.
-    const int trackballMovement = static_cast<int>(downEdges) - static_cast<int>(upEdges);
-    if (trackballMovement != 0) {
-        Serial.printf("[TRACKBALL] UP=%u DOWN=%u movement=%d\n",
-                      upEdges, downEdges, trackballMovement);
-        moveSelection(trackballMovement);
+    if (_mouseMode) {
+        const int mouseX = (static_cast<int>(rightEdges) - static_cast<int>(leftEdges)) * MOUSE_PIXELS_PER_PULSE;
+        const int mouseY = (static_cast<int>(downEdges) - static_cast<int>(upEdges)) * MOUSE_PIXELS_PER_PULSE;
+        if (mouseX || mouseY) {
+            UsbMouse.move(static_cast<int8_t>(constrain(mouseX, -127, 127)),
+                          static_cast<int8_t>(constrain(mouseY, -127, 127)));
+        }
+    } else {
+        const int trackballMovement = static_cast<int>(downEdges) - static_cast<int>(upEdges);
+        if (trackballMovement != 0) {
+            Serial.printf("[TRACKBALL] UP=%u DOWN=%u movement=%d\n",
+                          upEdges, downEdges, trackballMovement);
+            moveSelection(trackballMovement);
+        }
+        if (leftEdges) back();
+        if (rightEdges) select();
     }
-    if (leftEdges) back();
-    if (rightEdges) select();
 
     // BOOT is a three-action control:
     // single quick click -> Back (deferred while waiting for a possible double click)
@@ -167,6 +184,29 @@ void Application::update() {
 
         _buttonStableState = reading;
         _buttonLastAcceptedChange = eventTime;
+
+        // BOOT is the mouse's left button while Mouse Mode is active.
+        // A press lasting at least MOUSE_EXIT_HOLD_MS exits on release.
+        if (_mouseMode || _mouseButtonActive) {
+            if (reading == LOW) {
+                _mouseButtonActive = true;
+                _buttonPressedAt = eventTime;
+                UsbMouse.press(MOUSE_LEFT);
+            } else if (_mouseButtonActive) {
+                UsbMouse.release(MOUSE_LEFT);
+                _mouseButtonActive = false;
+                const uint32_t heldFor = eventTime - _buttonPressedAt;
+                if (heldFor >= MOUSE_EXIT_HOLD_MS) {
+                    _mouseMode = false;
+                    _screen = Screen::HOME;
+                    _selectedItem = 4;
+                    render();
+                    Serial0.println("[USB] Mouse Mode exited");
+                }
+            }
+            continue;
+        }
+
         if (reading == LOW) {
             _buttonPressedAt = eventTime;
             _buttonHoldHandled = false;
@@ -207,7 +247,7 @@ void Application::update() {
 
     // Trigger Home as soon as the hold threshold is reached, without waiting
     // for release. A later release edge is ignored for this same hold.
-    if (_buttonStableState == LOW && !_buttonHoldHandled &&
+    if (!_mouseMode && !_mouseButtonActive && _buttonStableState == LOW && !_buttonHoldHandled &&
         (millis() - _buttonPressedAt) >= InputConfig::HOLD_TO_HOME_MS) {
         _buttonHoldHandled = true;
         _buttonPendingClick = false;
@@ -220,7 +260,7 @@ void Application::update() {
     // If no second click arrived within the double-click window, interpret
     // the pending single click as Back. Do not expire it while a second tap
     // is currently being held down.
-    if (_buttonPendingClick && _buttonStableState == HIGH &&
+    if (!_mouseMode && !_mouseButtonActive && _buttonPendingClick && _buttonStableState == HIGH &&
         (millis() - _buttonPendingClickAt) >= InputConfig::DOUBLE_PRESS_WINDOW_MS) {
         _buttonPendingClick = false;
         Serial.println("[BTN] Single click -> Back");
@@ -291,7 +331,7 @@ void Application::setTrackballError(bool active) {
 void Application::moveSelection(int direction) {
     int count = 1;
     switch (_screen) {
-        case Screen::HOME: count = 4; break;
+        case Screen::HOME: count = 5; break;
         case Screen::IR_MENU: count = 5; break;
         case Screen::IR_RUN_SOURCE: count = 2; break;
         case Screen::IR_SAVE_TARGET: count = _irItems.empty() ? 1 : static_cast<int>(_irItems.size()); break;
@@ -616,6 +656,16 @@ void Application::select() {
 }
 
 void Application::back() {
+    if (_screen == Screen::MOUSE_MODE) {
+        if (_mouseButtonActive) UsbMouse.release(MOUSE_LEFT);
+        _mouseButtonActive = false;
+        _mouseMode = false;
+        _screen = Screen::HOME;
+        _selectedItem = 4;
+        render();
+        Serial0.println("[USB] Mouse Mode exited");
+        return;
+    }
     if (_screen == Screen::IR_STATUS || _screen == Screen::IR_SAVE_WAIT) {
         if (_screen == Screen::IR_SAVE_WAIT) _ir.cancelScreenLearn();
         _screen = Screen::IR_MENU;
@@ -728,6 +778,12 @@ void Application::openHomeItem() {
             _selectedItem = 0;
             break;
         case 3: _screen = Screen::SYSTEM_INFO; break;
+        case 4:
+            _mouseMode = true;
+            _mouseButtonActive = false;
+            _screen = Screen::MOUSE_MODE;
+            Serial0.println("[USB] Mouse Mode active; trackball controls pointer");
+            break;
     }
     render();
 }
@@ -889,6 +945,10 @@ void Application::render() {
     switch (_screen) {
         case Screen::HOME:
             _display.drawHome(_selectedItem, _storage.isMounted() ? "SD card mounted" : "SD card not mounted");
+            break;
+        case Screen::MOUSE_MODE:
+            _display.drawMessage("MOUSE MODE",
+                "USB HID mouse active.\nMove trackball to move pointer.\nBOOT: left click / drag.\nHold BOOT 1.5s: exit.");
             break;
         case Screen::IR_MENU: {
             const std::vector<String> items = {"Save IR", "Universal Remote", "Remote Shortcuts", "Run IR Code", "Scripts"};
