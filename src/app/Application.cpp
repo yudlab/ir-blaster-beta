@@ -151,6 +151,7 @@ void Application::update() {
         if (!_ir.lastCaptureSucceeded()) {
             _messageTitle = "COPY CAPTURE FAILED";
             _messageBody = _ir.lastCaptureLabel() + "\nCheck receiver and try again.";
+            _ir.cancelScreenLearn();
             _screen = Screen::IR_STATUS;
         } else if (++_copyButtonIndex < 4) {
             _ir.beginCopyCapture(buttons[_copyButtonIndex]);
@@ -314,7 +315,7 @@ void Application::update() {
             if (duration >= InputConfig::HOLD_TO_HOME_MS) {
                 if (!_buttonHoldHandled) {
                     _buttonPendingClick = false;
-                    if (_screen == Screen::IR_SAVE_WAIT) _ir.cancelScreenLearn();
+                    if (_screen == Screen::IR_SAVE_WAIT || _screen == Screen::IR_COPY_WAIT) _ir.cancelScreenLearn();
                     Serial.println("[BTN] Hold -> Home");
                     returnHome();
                 }
@@ -1007,6 +1008,7 @@ void Application::back() {
             _universalLevel = 0;
         } else {
             _screen = Screen::IR_MENU;
+            _selectedItem = 2;
         }
         _selectedItem = 0;
         render();
@@ -1014,11 +1016,11 @@ void Application::back() {
     }
     if (_screen == Screen::IR_SHORTCUTS) {
         _screen = Screen::IR_MENU;
-        _selectedItem = 2;
+        _selectedItem = 3;
         render();
         return;
     }
-    if (_screen == Screen::IR_COPY_BRANDS) { _screen = Screen::IR_MENU; _selectedItem = 1; render(); return; }
+    if (_screen == Screen::IR_COPY_BRANDS || _screen == Screen::IR_COPY_MATCH) { _screen = Screen::IR_MENU; _selectedItem = 1; render(); return; }
     if (_screen == Screen::IR_RUN_SOURCE || _screen == Screen::IR_SAVE_TARGET || _screen == Screen::IR_SAVED_REMOTES || _screen == Screen::IR_DATABASE ||
         _screen == Screen::IR_SCRIPTS) {
         _screen = Screen::IR_MENU;
