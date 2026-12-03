@@ -17,7 +17,7 @@ public:
 
 private:
     enum class Screen {
-        HOME, MOUSE_MENU, MOUSE_MODE, MOUSE_SENSITIVITY, KEYBOARD_MENU, KEYBOARD_FILES, IR_MENU, IR_RUN_SOURCE, IR_SAVE_TARGET, IR_SAVE_WAIT, IR_STATUS, IR_SAVED_REMOTES,
+        HOME, MOUSE_MENU, MOUSE_MODE, MOUSE_SENSITIVITY, KEYBOARD_MENU, KEYBOARD_FILES, IR_MENU, IR_COPY_BRANDS, IR_COPY_WAIT, IR_COPY_MATCH, IR_RUN_SOURCE, IR_SAVE_TARGET, IR_SAVE_WAIT, IR_STATUS, IR_SAVED_REMOTES,
         IR_SAVED_BUTTONS, IR_DATABASE, IR_SCRIPTS, IR_UNIVERSAL, IR_BUTTON_ACTION, IR_SHORTCUTS,
         SD_TOOLBOX, SD_BROWSER, SD_INFO, SD_RESULT,
         SD_FORMAT_CONFIRM, SD_DELETE_CONFIRM, IMAGE_VIEWER, SYSTEM_INFO, MESSAGE
@@ -68,6 +68,9 @@ private:
     bool _universalHasMore = false;
     static constexpr size_t UNIVERSAL_PAGE_SIZE = 32;
     bool _buttonActionIsUniversal = false;
+    uint8_t _copyButtonIndex = 0;
+    String _copyModelPath;
+    uint8_t _copyMatchedButtons = 0;
 
     void render();
     void openImageViewer(const String& path);
