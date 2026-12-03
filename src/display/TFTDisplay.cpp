@@ -41,7 +41,7 @@ void TFTDisplay::drawMenuItem(int y, const String& label, bool selected) {
 }
 
 void TFTDisplay::drawHome(int selectedItem, const String& status) {
-    _tft.setRotation(0);
+    _tft.setRotation(DisplayConfig::ROTATION);
     _tft.fillScreen(ST77XX_BLACK);
     drawHeader("ESP IR BLASTER");
     drawMenuItem(40, "IR", selectedItem == 0);
@@ -54,7 +54,7 @@ void TFTDisplay::drawHome(int selectedItem, const String& status) {
 
 void TFTDisplay::drawList(const String& title, const std::vector<String>& items,
                           int selectedItem, const String& footer) {
-    _tft.setRotation(0);
+    _tft.setRotation(DisplayConfig::ROTATION);
     _tft.fillScreen(ST77XX_BLACK);
     drawHeader(title);
     const int maxVisible = 5;
@@ -97,7 +97,7 @@ bool TFTDisplay::drawJpegFromFS(fs::FS& filesystem, const String& path) {
 }
 
 void TFTDisplay::drawMessage(const String& title, const String& message) {
-    _tft.setRotation(0);
+    _tft.setRotation(DisplayConfig::ROTATION);
     _tft.fillScreen(ST77XX_BLACK);
     drawHeader(title);
     drawText(message, 12, 65, 1, ST77XX_YELLOW, ST77XX_BLACK);
@@ -105,7 +105,7 @@ void TFTDisplay::drawMessage(const String& title, const String& message) {
 }
 
 void TFTDisplay::drawSystemInfo() {
-    _tft.setRotation(0);
+    _tft.setRotation(DisplayConfig::ROTATION);
     _tft.fillScreen(ST77XX_BLACK);
     drawHeader("SYSTEM INFORMATION");
     drawText("Board: GOOUUU S3-CAM", 8, 48, 1, ST77XX_WHITE, ST77XX_BLACK);
