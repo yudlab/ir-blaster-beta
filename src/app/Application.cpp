@@ -1188,6 +1188,18 @@ void Application::render() {
             _display.drawMessage("MOUSE MODE",
                 "USB HID mouse active.\nMove trackball to move pointer.\nBOOT: left click / drag.\nHold BOOT 1.5s: exit.");
             break;
+        case Screen::KEYBOARD_MENU: {
+            const std::vector<String> items = {"USB Keyboard Ready", "Keyboard Scripts / Text Files"};
+            _display.drawList("KEYBOARD", items, _selectedItem, "USB OTG HID keyboard");
+            break;
+        }
+        case Screen::KEYBOARD_FILES: {
+            std::vector<String> labels;
+            for (const StorageEntry& entry : _keyboardFiles) labels.push_back(entry.name);
+            _display.drawList("KEYBOARD FILES", labels, _selectedItem,
+                              "TXT: type text  KBD: run commands");
+            break;
+        }
         case Screen::MOUSE_SENSITIVITY: {
             const std::vector<String> levels = {
                 "Slow", "Normal", "Fast (default)", "Very Fast"
