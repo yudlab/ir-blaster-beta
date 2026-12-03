@@ -263,10 +263,15 @@ void Application::pollTrackball() {
                         TrackballConfig::PIN_LEFT, TrackballConfig::PIN_RIGHT};
     for (int i = 0; i < 4; ++i) if (digitalRead(pins[i]) == HIGH) current |= (1U << i);
     const uint8_t falling = static_cast<uint8_t>(_trackballPrevious & ~current);
-    if (falling & (1U << 0)) { portENTER_CRITICAL(&trackballMux); if (trackballUpEdges < 1000) ++trackballUpEdges; portEXIT_CRITICAL(&trackballMux); }
-    if (falling & (1U << 1)) { portENTER_CRITICAL(&trackballMux); if (trackballDownEdges < 1000) ++trackballDownEdges; portEXIT_CRITICAL(&trackballMux); }
-    if (falling & (1U << 2)) { portENTER_CRITICAL(&trackballMux); if (trackballLeftEdges < 1000) ++trackballLeftEdges; portEXIT_CRITICAL(&trackballMux); }
-    if (falling & (1U << 3)) { portENTER_CRITICAL(&trackballMux); if (trackballRightEdges < 1000) ++trackballRightEdges; portEXIT_CRITICAL(&trackballMux); }
+    // The trackball sensor is mounted 90 degrees from the display's
+    // portrait orientation. Rotate raw directions so UI navigation matches
+    // the physical direction of ball movement:
+    // raw LEFT -> logical DOWN, raw DOWN -> logical RIGHT,
+    // raw RIGHT -> logical UP, raw UP -> logical LEFT.
+    if (falling & (1U << 0)) { portENTER_CRITICAL(&trackballMux); if (trackballLeftEdges < 1000) ++trackballLeftEdges; portEXIT_CRITICAL(&trackballMux); }
+    if (falling & (1U << 1)) { portENTER_CRITICAL(&trackballMux); if (trackballRightEdges < 1000) ++trackballRightEdges; portEXIT_CRITICAL(&trackballMux); }
+    if (falling & (1U << 2)) { portENTER_CRITICAL(&trackballMux); if (trackballDownEdges < 1000) ++trackballDownEdges; portEXIT_CRITICAL(&trackballMux); }
+    if (falling & (1U << 3)) { portENTER_CRITICAL(&trackballMux); if (trackballUpEdges < 1000) ++trackballUpEdges; portEXIT_CRITICAL(&trackballMux); }
     _trackballPrevious = current;
 }
 
