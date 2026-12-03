@@ -40,7 +40,17 @@ void TFTDisplay::drawMenuItem(int y, const String& label, bool selected) {
     drawText(String(selected ? "> " : "  ") + label, 16, y + 7, 2, ST77XX_WHITE, bg);
 }
 
+void TFTDisplay::drawListRow(int visibleRow, const String& label, bool selected) {
+    const int y = 42 + visibleRow * 31;
+    const uint16_t bg = selected ? ST77XX_RED : ST77XX_BLACK;
+    _tft.fillRoundRect(6, y, _tft.width() - 12, 28, 4, bg);
+    drawText(String(selected ? "> " : "  ") + label, 12, y + 6, 1, ST77XX_WHITE, bg);
+}
+
 void TFTDisplay::drawHome(int selectedItem, const String& status) {
+    _menuMode = MenuMode::HOME;
+    _lastSelected = selectedItem;
+    _lastHomeStatus = status;
     _tft.setRotation(DisplayConfig::ROTATION);
     _tft.fillScreen(ST77XX_BLACK);
     drawHeader("ESP IR BLASTER");
@@ -54,21 +64,59 @@ void TFTDisplay::drawHome(int selectedItem, const String& status) {
 
 void TFTDisplay::drawList(const String& title, const std::vector<String>& items,
                           int selectedItem, const String& footer) {
+    _menuMode = MenuMode::LIST;
+    _lastTitle = title;
+    _lastItems = items;
+    _lastFooter = footer;
+    _lastSelected = selectedItem;
     _tft.setRotation(DisplayConfig::ROTATION);
     _tft.fillScreen(ST77XX_BLACK);
     drawHeader(title);
     const int maxVisible = 5;
     const int start = selectedItem >= maxVisible ? selectedItem - maxVisible + 1 : 0;
     for (int row = 0; row < maxVisible && start + row < static_cast<int>(items.size()); ++row) {
-        const int y = 42 + row * 31;
-        const bool selected = (start + row) == selectedItem;
-        const uint16_t bg = selected ? ST77XX_RED : ST77XX_BLACK;
-        _tft.fillRoundRect(6, y, _tft.width() - 12, 28, 4, bg);
-        drawText(String(selected ? "> " : "  ") + items[start + row],
-                 12, y + 6, 1, ST77XX_WHITE, bg);
+        drawListRow(row, items[start + row], (start + row) == selectedItem);
     }
     drawText(footer, 8, 204, 1, ST77XX_GREEN, ST77XX_BLACK);
     drawText("Short: next  Double: open  Hold: back", 8, 222, 1, ST77XX_WHITE, ST77XX_BLACK);
+}
+
+
+void TFTDisplay::updateSelection(int selectedItem) {
+    if (selectedItem == _lastSelected) return;
+
+    if (_menuMode == MenuMode::HOME) {
+        const char* labels[] = {"IR", "Trackball", "SD Toolbox", "System Information"};
+        if (_lastSelected >= 0 && _lastSelected < 4)
+            drawMenuItem(40 + _lastSelected * 36, labels[_lastSelected], false);
+        if (selectedItem >= 0 && selectedItem < 4)
+            drawMenuItem(40 + selectedItem * 36, labels[selectedItem], true);
+        _lastSelected = selectedItem;
+        return;
+    }
+
+    if (_menuMode != MenuMode::LIST) return;
+
+    const int oldStart = _lastSelected >= 5 ? _lastSelected - 4 : 0;
+    const int newStart = selectedItem >= 5 ? selectedItem - 4 : 0;
+    if (oldStart != newStart) {
+        // Keep the header and footer intact; refresh only the scrolling list viewport.
+        _tft.fillRect(0, 36, _tft.width(), 162, ST77XX_BLACK);
+        for (int row = 0; row < 5 && newStart + row < static_cast<int>(_lastItems.size()); ++row)
+            drawListRow(row, _lastItems[newStart + row], newStart + row == selectedItem);
+        _lastSelected = selectedItem;
+        return;
+    }
+
+    const int oldRow = _lastSelected - oldStart;
+    const int newRow = selectedItem - newStart;
+    if (oldRow >= 0 && oldRow < 5 &&
+        _lastSelected >= 0 && _lastSelected < static_cast<int>(_lastItems.size()))
+        drawListRow(oldRow, _lastItems[_lastSelected], false);
+    if (newRow >= 0 && newRow < 5 &&
+        selectedItem >= 0 && selectedItem < static_cast<int>(_lastItems.size()))
+        drawListRow(newRow, _lastItems[selectedItem], true);
+    _lastSelected = selectedItem;
 }
 
 bool TFTDisplay::jpegOutput(int16_t x, int16_t y, uint16_t width,
