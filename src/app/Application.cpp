@@ -185,12 +185,19 @@ void Application::update() {
         const float normalisedVelocityX = _mouseFilteredVelocityX * diagonalScale;
         const float normalisedVelocityY = _mouseFilteredVelocityY * diagonalScale;
 
-        // Base acceleration on radial speed as well, rather than adding the
-        // two axes. This avoids diagonal movement receiving extra acceleration.
+        // Use a progressive response curve: slow ball movement produces
+        // smaller cursor increments, while faster movement can still reach
+        // the selected sensitivity's full speed.
+        const float slowMotionScale = 0.20f + 0.80f *
+            fminf(1.0f, dominantVelocity / 2.0f);
+
+        // Acceleration follows the dominant axis so diagonals do not gain
+        // extra speed simply because two sensors are active.
         const float acceleration = 1.0f + fminf(MOUSE_MAX_ACCELERATION - 1.0f,
             dominantVelocity * 0.035f);
-        _mouseRemainderX += normalisedVelocityX * speed * acceleration * elapsed / 8.0f;
-        _mouseRemainderY += normalisedVelocityY * speed * acceleration * elapsed / 8.0f;
+        const float effectiveSpeed = speed * slowMotionScale * acceleration;
+        _mouseRemainderX += normalisedVelocityX * effectiveSpeed * elapsed / 8.0f;
+        _mouseRemainderY += normalisedVelocityY * effectiveSpeed * elapsed / 8.0f;
         const int moveX = static_cast<int>(_mouseRemainderX);
         const int moveY = static_cast<int>(_mouseRemainderY);
         _mouseRemainderX -= moveX;
