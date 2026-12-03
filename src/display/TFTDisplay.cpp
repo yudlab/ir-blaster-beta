@@ -54,13 +54,13 @@ void TFTDisplay::drawHome(int selectedItem, const String& status) {
     _tft.setRotation(DisplayConfig::ROTATION);
     _tft.fillScreen(ST77XX_BLACK);
     drawHeader("ESP IR BLASTER");
-    drawMenuItem(38, "IR", selectedItem == 0);
-    drawMenuItem(70, "Trackball", selectedItem == 1);
-    drawMenuItem(102, "SD Toolbox", selectedItem == 2);
-    drawMenuItem(134, "System Information", selectedItem == 3);
-    drawMenuItem(166, "Mouse Mode", selectedItem == 4);
-    drawText(status, 8, 204, 1, ST77XX_GREEN, ST77XX_BLACK);
-    drawText("Short: next  Double: select", 8, 222, 1, ST77XX_WHITE, ST77XX_BLACK);
+    drawMenuItem(36, "IR", selectedItem == 0);
+    drawMenuItem(66, "Trackball", selectedItem == 1);
+    drawMenuItem(96, "SD Toolbox", selectedItem == 2);
+    drawMenuItem(126, "System Information", selectedItem == 3);
+    drawMenuItem(156, "Mouse Mode", selectedItem == 4);
+    drawMenuItem(186, "Mouse Sensitivity", selectedItem == 5);
+    drawText(status, 8, 218, 1, ST77XX_GREEN, ST77XX_BLACK);
 }
 
 void TFTDisplay::drawList(const String& title, const std::vector<String>& items,
@@ -87,11 +87,11 @@ void TFTDisplay::updateSelection(int selectedItem) {
     if (selectedItem == _lastSelected) return;
 
     if (_menuMode == MenuMode::HOME) {
-        const char* labels[] = {"IR", "Trackball", "SD Toolbox", "System Information", "Mouse Mode"};
-        const int rowY[] = {38, 70, 102, 134, 166};
-        if (_lastSelected >= 0 && _lastSelected < 5)
+        const char* labels[] = {"IR", "Trackball", "SD Toolbox", "System Information", "Mouse Mode", "Mouse Sensitivity"};
+        const int rowY[] = {36, 66, 96, 126, 156, 186};
+        if (_lastSelected >= 0 && _lastSelected < 6)
             drawMenuItem(rowY[_lastSelected], labels[_lastSelected], false);
-        if (selectedItem >= 0 && selectedItem < 5)
+        if (selectedItem >= 0 && selectedItem < 6)
             drawMenuItem(rowY[selectedItem], labels[selectedItem], true);
         _lastSelected = selectedItem;
         return;
