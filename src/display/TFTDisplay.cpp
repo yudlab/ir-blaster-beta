@@ -78,7 +78,7 @@ bool TFTDisplay::jpegOutput(int16_t x, int16_t y, uint16_t width,
 }
 
 bool TFTDisplay::drawJpegFromFS(fs::FS& filesystem, const String& path) {
-    _tft.setRotation(1);
+    _tft.setRotation(0); // Keep image viewer in portrait, matching every other screen.
     _tft.fillScreen(ST77XX_BLACK);
     _jpegTarget = this;
     TJpgDec.setJpgScale(1);
