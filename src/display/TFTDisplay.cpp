@@ -12,6 +12,7 @@ bool TFTDisplay::begin() {
     SPI.begin(DisplayConfig::PIN_SCLK, DisplayConfig::PIN_MISO,
               DisplayConfig::PIN_MOSI, DisplayConfig::PIN_CS);
     _tft.init(DisplayConfig::WIDTH, DisplayConfig::HEIGHT);
+    _tft.setRotation(DisplayConfig::ROTATION);
     
     _tft.setTextWrap(true);
     _tft.fillScreen(ST77XX_BLACK);
