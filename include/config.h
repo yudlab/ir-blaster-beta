@@ -13,7 +13,7 @@ namespace BoardConfig {
 namespace DisplayConfig {
     constexpr int WIDTH = 240;
     constexpr int HEIGHT = 320;
-    // ST7789 landscape orientation (320 x 240 after rotation).
+    // ST7789 landscape orientation: rotate the native 240 x 320 panel 90 degrees clockwise (320 x 240).
     constexpr uint8_t ROTATION = 1;
     constexpr int PIN_SCLK = 42;
     constexpr int PIN_MOSI = 41;
