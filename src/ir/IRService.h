@@ -33,6 +33,12 @@ public:
     bool sendUniversalButton(const String& csvPath, size_t rowIndex);
     bool addUniversalShortcut(const String& csvPath, size_t rowIndex, const String& label);
     bool addCustomShortcut(const String& remote, const String& button);
+    void listCopyBrands(std::vector<String>& items);
+    bool beginCopyBrand(const String& brand);
+    bool beginCopyCapture(const String& button);
+    bool identifyCopiedRemote(String& modelPath, uint8_t& matchedButtons);
+    bool addCopiedModelShortcuts(const String& modelPath);
+    String copiedRemoteName() const { return _copyRemote; }
     void listShortcuts(std::vector<String>& items);
     bool sendShortcut(size_t index);
     void listScripts(std::vector<String>& items);
@@ -52,6 +58,11 @@ private:
     String _learnButton;
     String _scriptPath;
     File _scriptWriter;
+    struct CopyCapture { uint16_t protocol = 0; uint16_t bitLength = 0; uint64_t bits = 0; };
+    bool _copyActive = false;
+    String _copyBrand;
+    String _copyRemote;
+    std::vector<CopyCapture> _copyCaptures;
 
     static String safeName(const String& value);
     static String remotePath(const String& remote);
