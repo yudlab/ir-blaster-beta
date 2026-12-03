@@ -133,6 +133,13 @@ void Application::begin() {
 }
 
 void Application::update() {
+    // Non-blocking white LED confirmation: three quick flashes per selection.
+    if (_whiteBlinkRemaining && millis() >= _whiteBlinkNextAt) {
+        _whiteLedOn = !_whiteLedOn;
+        setTrackballLed(3, _whiteLedOn);
+        if (!_whiteLedOn) --_whiteBlinkRemaining;
+        _whiteBlinkNextAt = millis() + 65;
+    }
     _ir.poll();
     if (_screen == Screen::IR_SAVE_WAIT && _ir.captureFinished()) {
         _messageTitle = _ir.lastCaptureSucceeded() ? "IR SAVED" : "IR SAVE FAILED";
@@ -446,6 +453,10 @@ void Application::moveSelection(int direction) {
 }
 
 void Application::select() {
+    _whiteBlinkRemaining = 3;
+    _whiteLedOn = true;
+    setTrackballLed(3, true);
+    _whiteBlinkNextAt = millis() + 65;
     if (_screen == Screen::HOME) { openHomeItem(); return; }
     if (_screen == Screen::MOUSE_MENU) {
         if (_selectedItem == 0) {
