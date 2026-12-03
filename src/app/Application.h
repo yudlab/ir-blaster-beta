@@ -17,7 +17,7 @@ public:
 
 private:
     enum class Screen {
-        HOME, MOUSE_MODE, IR_MENU, IR_RUN_SOURCE, IR_SAVE_TARGET, IR_SAVE_WAIT, IR_STATUS, IR_SAVED_REMOTES,
+        HOME, MOUSE_MODE, MOUSE_SENSITIVITY, IR_MENU, IR_RUN_SOURCE, IR_SAVE_TARGET, IR_SAVE_WAIT, IR_STATUS, IR_SAVED_REMOTES,
         IR_SAVED_BUTTONS, IR_DATABASE, IR_SCRIPTS, IR_UNIVERSAL, IR_BUTTON_ACTION, IR_SHORTCUTS,
         SD_TOOLBOX, SD_BROWSER, SD_INFO, SD_RESULT,
         SD_FORMAT_CONFIRM, SD_DELETE_CONFIRM, IMAGE_VIEWER, SYSTEM_INFO, MESSAGE
@@ -88,4 +88,8 @@ private:
     bool _trackballError = false;
     bool _mouseMode = false;
     bool _mouseButtonActive = false;
+    uint8_t _mouseSensitivity = 2; // Fast is the default.
+    uint32_t _lastMouseMovementAt = 0;
+    float _mouseRemainderX = 0.0f;
+    float _mouseRemainderY = 0.0f;
 };
