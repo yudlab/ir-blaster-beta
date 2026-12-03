@@ -5,9 +5,12 @@
 #include <Wire.h>
 #include "USB.h"
 #include "USBHIDMouse.h"
+#include "USBHIDKeyboard.h"
 
 namespace {
 USBHIDMouse UsbMouse;
+USBHIDKeyboard UsbKeyboard;
+bool usbKeyboardStarted = false;
 bool usbMouseStarted = false;
 constexpr uint32_t MOUSE_EXIT_HOLD_MS = 1500;
 constexpr uint8_t MOUSE_SENSITIVITY_LEVELS = 4;
@@ -85,10 +88,12 @@ void IRAM_ATTR onBootButtonEdge() {
 
 void Application::begin() {
     Serial0.println("[APP] Application::begin() starting");
-    if (!usbMouseStarted) {
+    if (!usbMouseStarted || !usbKeyboardStarted) {
         UsbMouse.begin();
+        UsbKeyboard.begin();
         USB.begin();
         usbMouseStarted = true;
+        usbKeyboardStarted = true;
         Serial0.println("[USB] HID mouse interface initialised");
     }
     pinMode(InputConfig::PIN_BOOT, INPUT_PULLUP);
@@ -356,6 +361,67 @@ void Application::update() {
     if (millis() - _lastRefresh >= 250) _lastRefresh = millis();
 }
 
+void Application::loadKeyboardFiles() {
+    if (!_storage.isMounted() && !_storage.begin()) { _keyboardFiles.clear(); return; }
+    _storage.createDirectory("/KEYBOARD");
+    _keyboardFiles = _storage.listDirectory("/KEYBOARD", 0, 40);
+    for (size_t i = 0; i < _keyboardFiles.size();) {
+        String name = _keyboardFiles[i].name; name.toLowerCase();
+        if (_keyboardFiles[i].isDirectory || (!name.endsWith(".txt") && !name.endsWith(".kbd")))
+            _keyboardFiles.erase(_keyboardFiles.begin() + i);
+        else ++i;
+    }
+}
+
+void Application::runKeyboardFile(const String& path) {
+    if (!_storage.isMounted() && !_storage.begin()) {
+        _messageTitle="SD NOT READY"; _messageBody="Cannot read keyboard file."; _screen=Screen::MESSAGE; render(); return;
+    }
+    File file=_storage.openFile(path, FILE_READ);
+    if (!file) { _messageTitle="FILE ERROR"; _messageBody="Could not open "+path; _screen=Screen::MESSAGE; render(); return; }
+    String lower=path; lower.toLowerCase();
+    const bool script=lower.endsWith(".kbd");
+    _messageTitle=script ? "RUNNING KEYBOARD" : "TYPING TEXT";
+    _messageBody="Sending to USB host...\nPress BOOT to stop.";
+    _screen=Screen::MESSAGE; render(); delay(700);
+    uint32_t sent=0;
+    while(file.available()) {
+        if(digitalRead(InputConfig::PIN_BOOT)==LOW) { delay(35); if(digitalRead(InputConfig::PIN_BOOT)==LOW) break; }
+        String line=file.readStringUntil('\n'); line.replace("\r","");
+        if(!script) { UsbKeyboard.print(line); UsbKeyboard.write(KEY_RETURN); sent+=line.length()+1; continue; }
+        line.trim(); String upper=line; upper.toUpperCase();
+        if(!line.length() || line.startsWith("#")) continue;
+        if(upper.startsWith("TYPE ")) { String value=line.substring(5); UsbKeyboard.print(value); sent+=value.length(); }
+        else if(upper=="ENTER") UsbKeyboard.write(KEY_RETURN);
+        else if(upper=="TAB") UsbKeyboard.write(KEY_TAB);
+        else if(upper=="SPACE") UsbKeyboard.write(' ');
+        else if(upper=="BACKSPACE") UsbKeyboard.write(KEY_BACKSPACE);
+        else if(upper=="ESC") UsbKeyboard.write(KEY_ESC);
+        else if(upper.startsWith("DELAY ")) delay(constrain(static_cast<uint32_t>(upper.substring(6).toInt()),0UL,10000UL));
+        else if(upper.startsWith("HOTKEY ")) {
+            String combo=upper.substring(7); bool ctrl=false,alt=false,shift=false,gui=false;
+            while(combo.length()) {
+                int plus=combo.indexOf('+'); String token=plus<0?combo:combo.substring(0,plus); token.trim();
+                if(token=="CTRL"||token=="CONTROL") ctrl=true;
+                else if(token=="ALT") alt=true; else if(token=="SHIFT") shift=true; else if(token=="GUI"||token=="WIN") gui=true;
+                else {
+                    uint8_t key=token.length()==1?static_cast<uint8_t>(token[0]):0;
+                    if(token=="ENTER") key=KEY_RETURN; else if(token=="TAB") key=KEY_TAB;
+                    else if(token=="ESC") key=KEY_ESC; else if(token=="DELETE") key=KEY_DELETE;
+                    if(ctrl) UsbKeyboard.press(KEY_LEFT_CTRL); if(alt) UsbKeyboard.press(KEY_LEFT_ALT);
+                    if(shift) UsbKeyboard.press(KEY_LEFT_SHIFT); if(gui) UsbKeyboard.press(KEY_LEFT_GUI);
+                    if(key) UsbKeyboard.press(key); delay(40); UsbKeyboard.releaseAll();
+                }
+                if(plus<0) break; combo=combo.substring(plus+1);
+            }
+        }
+        delay(8); yield();
+    }
+    file.close(); UsbKeyboard.releaseAll();
+    _messageTitle="KEYBOARD FINISHED"; _messageBody="File: "+path+"\nCharacters typed: "+String(sent);
+    _screen=Screen::MESSAGE; render();
+}
+
 void Application::loadMouseSettings() {
     _mouseSensitivity = 2;
     if (!_storage.isMounted()) return;
@@ -422,9 +488,11 @@ void Application::setTrackballError(bool active) {
 void Application::moveSelection(int direction) {
     int count = 1;
     switch (_screen) {
-        case Screen::HOME: count = 5; break;
+        case Screen::HOME: count = 6; break;
         case Screen::MOUSE_MENU: count = 2; break;
         case Screen::MOUSE_SENSITIVITY: count = MOUSE_SENSITIVITY_LEVELS; break;
+        case Screen::KEYBOARD_MENU: count = 2; break;
+        case Screen::KEYBOARD_FILES: count = _keyboardFiles.empty() ? 1 : static_cast<int>(_keyboardFiles.size()); break;
         case Screen::IR_MENU: count = 5; break;
         case Screen::IR_RUN_SOURCE: count = 2; break;
         case Screen::IR_SAVE_TARGET: count = _irItems.empty() ? 1 : static_cast<int>(_irItems.size()); break;
@@ -471,6 +539,28 @@ void Application::select() {
             _screen = Screen::MOUSE_SENSITIVITY;
             _selectedItem = _mouseSensitivity;
         }
+        render();
+        return;
+    }
+    if (_screen == Screen::KEYBOARD_MENU) {
+        if (_selectedItem == 0) {
+            _messageTitle = "USB KEYBOARD";
+            _messageBody = "USB HID keyboard ready.\nChoose a file to type or run.";
+            _screen = Screen::MESSAGE;
+        } else {
+            loadKeyboardFiles();
+            _screen = Screen::KEYBOARD_FILES;
+            _selectedItem = 0;
+        }
+        render();
+        return;
+    }
+    if (_screen == Screen::KEYBOARD_FILES) {
+        if (_keyboardFiles.empty()) {
+            _messageTitle = "NO KEYBOARD FILES";
+            _messageBody = "Add .txt or .kbd files to /KEYBOARD on SD.";
+            _screen = Screen::MESSAGE;
+        } else runKeyboardFile(_keyboardFiles[_selectedItem].path);
         render();
         return;
     }
@@ -778,6 +868,12 @@ void Application::select() {
 }
 
 void Application::back() {
+    if (_screen == Screen::KEYBOARD_FILES) {
+        _screen = Screen::KEYBOARD_MENU; _selectedItem = 1; render(); return;
+    }
+    if (_screen == Screen::KEYBOARD_MENU) {
+        _screen = Screen::HOME; _selectedItem = 5; render(); return;
+    }
     if (_screen == Screen::MOUSE_SENSITIVITY) {
         _screen = Screen::MOUSE_MENU;
         _selectedItem = 1;
@@ -915,6 +1011,10 @@ void Application::openHomeItem() {
         case 3: _screen = Screen::SYSTEM_INFO; break;
         case 4:
             _screen = Screen::MOUSE_MENU;
+            _selectedItem = 0;
+            break;
+        case 5:
+            _screen = Screen::KEYBOARD_MENU;
             _selectedItem = 0;
             break;
     }
