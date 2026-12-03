@@ -160,14 +160,16 @@ void Application::update() {
         const int pulseX = static_cast<int>(rightEdges) - static_cast<int>(leftEdges);
         const int pulseY = static_cast<int>(downEdges) - static_cast<int>(upEdges);
         const uint32_t now = millis();
-        const uint32_t elapsed = _lastMouseMovementAt ? max<uint32_t>(1, now - _lastMouseMovementAt) : 50;
+        const uint32_t elapsed = (_lastMouseMovementAt && now > _lastMouseMovementAt)
+            ? (now - _lastMouseMovementAt) : 50;
         const uint32_t pulseCount = abs(pulseX) + abs(pulseY);
         if (pulseCount) {
             // Smooth progressive acceleration: gentle for slow, precise movement,
             // faster for rapid rolling. Clamp the multiplier to avoid sudden jumps.
             const float pulsesPerSecond = (pulseCount * 1000.0f) / elapsed;
-            const float acceleration = min(MOUSE_MAX_ACCELERATION,
-                1.0f + (pulsesPerSecond / 35.0f));
+            const float requestedAcceleration = 1.0f + (pulsesPerSecond / 35.0f);
+            const float acceleration = requestedAcceleration < MOUSE_MAX_ACCELERATION
+                ? requestedAcceleration : MOUSE_MAX_ACCELERATION;
             const float speed = MOUSE_BASE_SPEED[_mouseSensitivity] * acceleration;
             _mouseRemainderX += pulseX * speed;
             _mouseRemainderY += pulseY * speed;
