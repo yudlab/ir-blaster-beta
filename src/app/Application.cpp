@@ -7,6 +7,11 @@
 #include "USBHIDMouse.h"
 
 namespace {
+USBHIDMouse UsbMouse;
+bool usbMouseStarted = false;
+constexpr int MOUSE_PIXELS_PER_PULSE = 6;
+constexpr uint32_t MOUSE_EXIT_HOLD_MS = 1500;
+
 constexpr uint8_t SX1509_REG_DIR_B = 0x0E;
 constexpr uint8_t SX1509_REG_DIR_A = 0x0F;
 constexpr uint8_t SX1509_REG_PULLUP_A = 0x07;
