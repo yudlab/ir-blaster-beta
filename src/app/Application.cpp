@@ -12,9 +12,11 @@ bool usbMouseStarted = false;
 constexpr uint32_t MOUSE_EXIT_HOLD_MS = 1500;
 constexpr uint8_t MOUSE_SENSITIVITY_LEVELS = 4;
 constexpr float MOUSE_BASE_SPEED[MOUSE_SENSITIVITY_LEVELS] = {6.0f, 12.0f, 18.0f, 26.0f};
-constexpr float MOUSE_MAX_ACCELERATION = 2.2f;
+constexpr float MOUSE_MAX_ACCELERATION = 5.0f;
 constexpr char MOUSE_SETTINGS_PATH[] = "/mouse.cfg";
-constexpr float MOUSE_FILTER_TIME_CONSTANT_MS = 28.0f;
+// A shorter filter follows rapid trackball movement more promptly while
+// retaining enough smoothing to avoid jitter during precise positioning.
+constexpr float MOUSE_FILTER_TIME_CONSTANT_MS = 12.0f;
 
 constexpr uint8_t SX1509_REG_DIR_B = 0x0E;
 constexpr uint8_t SX1509_REG_DIR_A = 0x0F;
@@ -185,16 +187,17 @@ void Application::update() {
         const float normalisedVelocityX = _mouseFilteredVelocityX * diagonalScale;
         const float normalisedVelocityY = _mouseFilteredVelocityY * diagonalScale;
 
-        // Use a progressive response curve: slow ball movement produces
-        // smaller cursor increments, while faster movement can still reach
-        // the selected sensitivity's full speed.
+        // Scale cursor response from the measured Hall-pulse rate.
+        // Slow rotation stays precise; faster rotation ramps up much more
+        // strongly instead of being limited to a small fixed gain.
         const float slowMotionScale = 0.20f + 0.80f *
-            fminf(1.0f, dominantVelocity / 2.0f);
+            fminf(1.0f, dominantVelocity / 3.0f);
 
-        // Acceleration follows the dominant axis so diagonals do not gain
-        // extra speed simply because two sensors are active.
+        // Use the faster axis as the speed estimate. This keeps diagonal
+        // movement from receiving an artificial boost while allowing a
+        // genuinely faster roll to accelerate the pointer substantially.
         const float acceleration = 1.0f + fminf(MOUSE_MAX_ACCELERATION - 1.0f,
-            dominantVelocity * 0.035f);
+            dominantVelocity * 0.18f);
         const float effectiveSpeed = speed * slowMotionScale * acceleration;
         _mouseRemainderX += normalisedVelocityX * effectiveSpeed * elapsed / 8.0f;
         _mouseRemainderY += normalisedVelocityY * effectiveSpeed * elapsed / 8.0f;
