@@ -172,10 +172,25 @@ void Application::update() {
         _mouseFilteredVelocityX += (targetVelocityX - _mouseFilteredVelocityX) * alpha;
         _mouseFilteredVelocityY += (targetVelocityY - _mouseFilteredVelocityY) * alpha;
         const float speed = MOUSE_BASE_SPEED[_mouseSensitivity];
+
+        // Keep diagonal travel at the same overall pointer speed as cardinal
+        // travel. Without radial normalisation, two active axes combine into
+        // a faster (and often uneven) diagonal movement.
+        const float absVelocityX = fabsf(_mouseFilteredVelocityX);
+        const float absVelocityY = fabsf(_mouseFilteredVelocityY);
+        const float velocityMagnitude = hypotf(_mouseFilteredVelocityX, _mouseFilteredVelocityY);
+        const float dominantVelocity = fmaxf(absVelocityX, absVelocityY);
+        const float diagonalScale = velocityMagnitude > 0.001f
+            ? dominantVelocity / velocityMagnitude : 1.0f;
+        const float normalisedVelocityX = _mouseFilteredVelocityX * diagonalScale;
+        const float normalisedVelocityY = _mouseFilteredVelocityY * diagonalScale;
+
+        // Base acceleration on radial speed as well, rather than adding the
+        // two axes. This avoids diagonal movement receiving extra acceleration.
         const float acceleration = 1.0f + fminf(MOUSE_MAX_ACCELERATION - 1.0f,
-            (fabsf(_mouseFilteredVelocityX) + fabsf(_mouseFilteredVelocityY)) * 0.035f);
-        _mouseRemainderX += _mouseFilteredVelocityX * speed * acceleration * elapsed / 8.0f;
-        _mouseRemainderY += _mouseFilteredVelocityY * speed * acceleration * elapsed / 8.0f;
+            dominantVelocity * 0.035f);
+        _mouseRemainderX += normalisedVelocityX * speed * acceleration * elapsed / 8.0f;
+        _mouseRemainderY += normalisedVelocityY * speed * acceleration * elapsed / 8.0f;
         const int moveX = static_cast<int>(_mouseRemainderX);
         const int moveY = static_cast<int>(_mouseRemainderY);
         _mouseRemainderX -= moveX;
