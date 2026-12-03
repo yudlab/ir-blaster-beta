@@ -88,6 +88,9 @@ private:
     uint8_t _trackballPrevious = 0x0F;
     uint32_t _lastTrackballPoll = 0;
     bool _trackballError = false;
+    uint8_t _whiteBlinkRemaining = 0;
+    bool _whiteLedOn = false;
+    uint32_t _whiteBlinkNextAt = 0;
     bool _mouseMode = false;
     bool _mouseButtonActive = false;
     uint8_t _mouseSensitivity = 2; // Fast is the default.
