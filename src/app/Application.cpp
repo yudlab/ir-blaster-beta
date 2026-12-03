@@ -146,6 +146,32 @@ void Application::update() {
         _whiteBlinkNextAt = millis() + 65;
     }
     _ir.poll();
+    if (_screen == Screen::IR_COPY_WAIT && _ir.captureFinished()) {
+        static const char* buttons[] = {"Power", "Volume_Up", "Volume_Down", "Mute"};
+        if (!_ir.lastCaptureSucceeded()) {
+            _messageTitle = "COPY CAPTURE FAILED";
+            _messageBody = _ir.lastCaptureLabel() + "\nCheck receiver and try again.";
+            _screen = Screen::IR_STATUS;
+        } else if (++_copyButtonIndex < 4) {
+            _ir.beginCopyCapture(buttons[_copyButtonIndex]);
+            render();
+        } else {
+            const bool found = _ir.identifyCopiedRemote(_copyModelPath, _copyMatchedButtons);
+            if (found) {
+                _messageTitle = "REMOTE MATCH";
+                _messageBody = _copyModelPath.substring(_copyModelPath.lastIndexOf('/') + 1) +
+                    "\nMatched " + String(_copyMatchedButtons) + "/4 buttons.\nSelect to confirm.";
+                _screen = Screen::IR_COPY_MATCH;
+            } else {
+                _messageTitle = "NO MODEL MATCH";
+                _messageBody = "Captures saved as " + _ir.copiedRemoteName() +
+                    "\nNo reliable database match was found.";
+                _screen = Screen::IR_STATUS;
+            }
+        }
+        _selectedItem = 0;
+        render();
+    }
     if (_screen == Screen::IR_SAVE_WAIT && _ir.captureFinished()) {
         _messageTitle = _ir.lastCaptureSucceeded() ? "IR SAVED" : "IR SAVE FAILED";
         _messageBody = _ir.lastCaptureSucceeded()
@@ -493,7 +519,9 @@ void Application::moveSelection(int direction) {
         case Screen::MOUSE_SENSITIVITY: count = MOUSE_SENSITIVITY_LEVELS; break;
         case Screen::KEYBOARD_MENU: count = 2; break;
         case Screen::KEYBOARD_FILES: count = _keyboardFiles.empty() ? 1 : static_cast<int>(_keyboardFiles.size()); break;
-        case Screen::IR_MENU: count = 5; break;
+        case Screen::IR_MENU: count = 6; break;
+        case Screen::IR_COPY_BRANDS: count = _irItems.empty() ? 1 : static_cast<int>(_irItems.size()); break;
+        case Screen::IR_COPY_MATCH: count = 2; break;
         case Screen::IR_RUN_SOURCE: count = 2; break;
         case Screen::IR_SAVE_TARGET: count = _irItems.empty() ? 1 : static_cast<int>(_irItems.size()); break;
         case Screen::IR_UNIVERSAL:
@@ -587,15 +615,18 @@ void Application::select() {
             _irItems.push_back(" [ New remote ]");
             _screen = Screen::IR_SAVE_TARGET;
         } else if (_selectedItem == 1) {
+            _ir.listCopyBrands(_irItems);
+            _screen = Screen::IR_COPY_BRANDS;
+        } else if (_selectedItem == 2) {
             _universalLevel = 0;
             _universalOffset = 0;
             _ir.listUniversalBrands(_irItems, _universalOffset,
                                     UNIVERSAL_PAGE_SIZE, &_universalHasMore);
             _screen = Screen::IR_UNIVERSAL;
-        } else if (_selectedItem == 2) {
+        } else if (_selectedItem == 3) {
             _ir.listShortcuts(_irItems);
             _screen = Screen::IR_SHORTCUTS;
-        } else if (_selectedItem == 3) {
+        } else if (_selectedItem == 4) {
             _screen = Screen::IR_RUN_SOURCE;
         } else {
             _ir.listScripts(_irItems);
@@ -605,6 +636,42 @@ void Application::select() {
         render();
         return;
     }
+
+
+    if (_screen == Screen::IR_COPY_BRANDS) {
+        if (_irItems.empty() || !_ir.beginCopyBrand(_irItems[_selectedItem])) {
+            _messageTitle = "COPY UNAVAILABLE";
+            _messageBody = "Could not open the selected brand folder.";
+            _screen = Screen::IR_STATUS;
+        } else {
+            static const char* buttons[] = {"Power", "Volume_Up", "Volume_Down", "Mute"};
+            _copyButtonIndex = 0;
+            if (_ir.beginCopyCapture(buttons[0])) _screen = Screen::IR_COPY_WAIT;
+            else {
+                _messageTitle = "RECEIVER NOT READY";
+                _messageBody = "Could not start IR capture.";
+                _screen = Screen::IR_STATUS;
+            }
+        }
+        _selectedItem = 0;
+        render();
+        return;
+    }
+    if (_screen == Screen::IR_COPY_MATCH) {
+        if (_selectedItem == 0) {
+            const bool ok = _ir.addCopiedModelShortcuts(_copyModelPath);
+            _messageTitle = ok ? "REMOTE SHORTCUTS ADDED" : "SHORTCUT SAVE FAILED";
+            _messageBody = "Matched " + String(_copyMatchedButtons) + " captured buttons.";
+        } else {
+            _messageTitle = "MATCH REJECTED";
+            _messageBody = "Original captures remain saved as " + _ir.copiedRemoteName();
+        }
+        _screen = Screen::IR_STATUS;
+        _selectedItem = 0;
+        render();
+        return;
+    }
+    if (_screen == Screen::IR_COPY_WAIT) return;
 
     if (_screen == Screen::IR_RUN_SOURCE) {
         if (_selectedItem == 0) {
@@ -897,7 +964,7 @@ void Application::back() {
         Serial0.println("[USB] Mouse Mode exited");
         return;
     }
-    if (_screen == Screen::IR_STATUS || _screen == Screen::IR_SAVE_WAIT) {
+    if (_screen == Screen::IR_STATUS || _screen == Screen::IR_SAVE_WAIT || _screen == Screen::IR_COPY_WAIT) {
         if (_screen == Screen::IR_SAVE_WAIT) _ir.cancelScreenLearn();
         _screen = Screen::IR_MENU;
         _selectedItem = 0;
@@ -951,6 +1018,7 @@ void Application::back() {
         render();
         return;
     }
+    if (_screen == Screen::IR_COPY_BRANDS) { _screen = Screen::IR_MENU; _selectedItem = 1; render(); return; }
     if (_screen == Screen::IR_RUN_SOURCE || _screen == Screen::IR_SAVE_TARGET || _screen == Screen::IR_SAVED_REMOTES || _screen == Screen::IR_DATABASE ||
         _screen == Screen::IR_SCRIPTS) {
         _screen = Screen::IR_MENU;
@@ -1209,10 +1277,23 @@ void Application::render() {
             break;
         }
         case Screen::IR_MENU: {
-            const std::vector<String> items = {"Save IR", "Universal Remote", "Remote Shortcuts", "Run IR Code", "Scripts"};
+            const std::vector<String> items = {"Save IR", "Copy a Remote", "Universal Remote", "Remote Shortcuts", "Run IR Code", "Scripts"};
             _display.drawList("IR", items, _selectedItem, _ir.ready() ? "IR RX/TX READY" : "IR HARDWARE NOT READY");
             break;
         }
+        case Screen::IR_COPY_BRANDS:
+            _display.drawList("COPY REMOTE: BRAND", _irItems, _selectedItem, "Only this brand will be scanned");
+            break;
+        case Screen::IR_COPY_WAIT: {
+            static const char* labels[] = {"Power", "Volume +", "Volume -", "Mute"};
+            _display.drawMessage("COPY REMOTE", String("Capture ") + labels[_copyButtonIndex] +
+                "\nPoint the original remote at the receiver.\nPress the requested button once.");
+            break;
+        }
+        case Screen::IR_COPY_MATCH:
+            _display.drawList("CONFIRM REMOTE", std::vector<String>{"Add model shortcuts", "Reject match"},
+                              _selectedItem, "Verify model before saving");
+            break;
         case Screen::IR_RUN_SOURCE: {
             const std::vector<String> sources = {"Saved on SD", "IR Database"};
             _display.drawList("RUN IR CODE", sources, _selectedItem, "Choose code source");
