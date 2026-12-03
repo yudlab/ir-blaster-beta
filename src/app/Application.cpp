@@ -333,7 +333,7 @@ void Application::loadMouseSettings() {
     file.close();
     if (value >= 0 && value < MOUSE_SENSITIVITY_LEVELS) {
         _mouseSensitivity = static_cast<uint8_t>(value);
-        Serial0.printf("[MOUSE] Loaded sensitivity level %d from SD\\n", value + 1);
+        Serial0.printf("[MOUSE] Loaded sensitivity level %d from SD\n", value + 1);
     }
 }
 
@@ -348,10 +348,10 @@ void Application::saveMouseSettings() {
         return;
     }
     file.seek(0);
-    file.printf("%u\\n", static_cast<unsigned>(_mouseSensitivity));
+    file.printf("%u\n", static_cast<unsigned>(_mouseSensitivity));
     file.flush();
     file.close();
-    Serial0.printf("[MOUSE] Saved sensitivity level %u to SD\\n", static_cast<unsigned>(_mouseSensitivity + 1));
+    Serial0.printf("[MOUSE] Saved sensitivity level %u to SD\n", static_cast<unsigned>(_mouseSensitivity + 1));
 }
 
 void Application::pollTrackball() {
