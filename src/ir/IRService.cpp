@@ -446,6 +446,7 @@ bool IRService::identifyCopiedRemote(String& modelPath, uint8_t& matchedButtons)
     }
     root.close();
     matchedButtons = best;
+    _copyActive = false;
     return best >= 3 && modelPath.length();
 }
 
