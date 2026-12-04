@@ -28,10 +28,10 @@ void setup() {
     Serial0.println("================================================");
     Serial0.flush();
 
-    app.begin();
+    app.setup();
     Serial0.println("[BOOT] Application initialisation complete");
 }
 
 void loop() {
-    app.update();
+    app.loop();
 }

@@ -3,23 +3,12 @@
 #include "driver/gpio.h"
 #include "esp_timer.h"
 #include <Wire.h>
-#include "USB.h"
-#include "USBHIDMouse.h"
-#include "USBHIDKeyboard.h"
+#include <USBHIDKeyboard.h>
 
 namespace {
-USBHIDMouse UsbMouse;
-USBHIDKeyboard UsbKeyboard;
-bool usbKeyboardStarted = false;
-bool usbMouseStarted = false;
 constexpr uint32_t MOUSE_EXIT_HOLD_MS = 1500;
 constexpr uint8_t MOUSE_SENSITIVITY_LEVELS = 4;
-constexpr float MOUSE_BASE_SPEED[MOUSE_SENSITIVITY_LEVELS] = {6.0f, 12.0f, 18.0f, 26.0f};
-constexpr float MOUSE_MAX_ACCELERATION = 5.0f;
 constexpr char MOUSE_SETTINGS_PATH[] = "/mouse.cfg";
-// A shorter filter follows rapid trackball movement more promptly while
-// retaining enough smoothing to avoid jitter during precise positioning.
-constexpr float MOUSE_FILTER_TIME_CONSTANT_MS = 12.0f;
 
 constexpr uint8_t SX1509_REG_DIR_B = 0x0E;
 constexpr uint8_t SX1509_REG_DIR_A = 0x0F;
@@ -86,16 +75,9 @@ void IRAM_ATTR onBootButtonEdge() {
 }
 }
 
-void Application::begin() {
+void Application::setup() {
     Serial0.println("[APP] Application::begin() starting");
-    if (!usbMouseStarted || !usbKeyboardStarted) {
-        UsbMouse.begin();
-        UsbKeyboard.begin();
-        USB.begin();
-        usbMouseStarted = true;
-        usbKeyboardStarted = true;
-        Serial0.println("[USB] HID mouse interface initialised");
-    }
+    _usb.setup();
     pinMode(InputConfig::PIN_BOOT, INPUT_PULLUP);
     _buttonStableState = digitalRead(InputConfig::PIN_BOOT);
     _buttonLastAcceptedChange = millis();
@@ -137,7 +119,7 @@ void Application::begin() {
     Serial0.println("[APP] Initial screen rendered");
 }
 
-void Application::update() {
+void Application::loop() {
     // Non-blocking white LED confirmation: three quick flashes per selection.
     if (_whiteBlinkRemaining && millis() >= _whiteBlinkNextAt) {
         _whiteLedOn = !_whiteLedOn;
@@ -198,56 +180,14 @@ void Application::update() {
     trackballRightEdges = 0;
     portEXIT_CRITICAL(&trackballMux);
 
-    // Apply the net movement in one redraw, even if several pulses arrived
-    // while the display was busy.
+    // Service USB HID once per application loop. The controller owns all
+    // pointer filtering, acceleration and device-level calls.
+    const int pulseX = static_cast<int>(rightEdges) - static_cast<int>(leftEdges);
+    const int pulseY = static_cast<int>(downEdges) - static_cast<int>(upEdges);
+    _usb.loop(pulseX, pulseY, _mouseMode, _mouseSensitivity);
+
+    // Apply navigation only when the trackball is not acting as a mouse.
     if (_mouseMode) {
-        const int pulseX = static_cast<int>(rightEdges) - static_cast<int>(leftEdges);
-        const int pulseY = static_cast<int>(downEdges) - static_cast<int>(upEdges);
-        const uint32_t now = millis();
-        const uint32_t elapsed = (_lastMouseFilterAt && now > _lastMouseFilterAt)
-            ? constrain(now - _lastMouseFilterAt, 1UL, 25UL) : 8UL;
-        _lastMouseFilterAt = now;
-        const float targetVelocityX = static_cast<float>(pulseX) * 8.0f / elapsed;
-        const float targetVelocityY = static_cast<float>(pulseY) * 8.0f / elapsed;
-        const float alpha = 1.0f - expf(-static_cast<float>(elapsed) / MOUSE_FILTER_TIME_CONSTANT_MS);
-        _mouseFilteredVelocityX += (targetVelocityX - _mouseFilteredVelocityX) * alpha;
-        _mouseFilteredVelocityY += (targetVelocityY - _mouseFilteredVelocityY) * alpha;
-        const float speed = MOUSE_BASE_SPEED[_mouseSensitivity];
-
-        // Keep diagonal travel at the same overall pointer speed as cardinal
-        // travel. Without radial normalisation, two active axes combine into
-        // a faster (and often uneven) diagonal movement.
-        const float absVelocityX = fabsf(_mouseFilteredVelocityX);
-        const float absVelocityY = fabsf(_mouseFilteredVelocityY);
-        const float velocityMagnitude = hypotf(_mouseFilteredVelocityX, _mouseFilteredVelocityY);
-        const float dominantVelocity = fmaxf(absVelocityX, absVelocityY);
-        const float diagonalScale = velocityMagnitude > 0.001f
-            ? dominantVelocity / velocityMagnitude : 1.0f;
-        const float normalisedVelocityX = _mouseFilteredVelocityX * diagonalScale;
-        const float normalisedVelocityY = _mouseFilteredVelocityY * diagonalScale;
-
-        // Scale cursor response from the measured Hall-pulse rate.
-        // Slow rotation stays precise; faster rotation ramps up much more
-        // strongly instead of being limited to a small fixed gain.
-        const float slowMotionScale = 0.20f + 0.80f *
-            fminf(1.0f, dominantVelocity / 3.0f);
-
-        // Use the faster axis as the speed estimate. This keeps diagonal
-        // movement from receiving an artificial boost while allowing a
-        // genuinely faster roll to accelerate the pointer substantially.
-        const float acceleration = 1.0f + fminf(MOUSE_MAX_ACCELERATION - 1.0f,
-            dominantVelocity * 0.18f);
-        const float effectiveSpeed = speed * slowMotionScale * acceleration;
-        _mouseRemainderX += normalisedVelocityX * effectiveSpeed * elapsed / 8.0f;
-        _mouseRemainderY += normalisedVelocityY * effectiveSpeed * elapsed / 8.0f;
-        const int moveX = static_cast<int>(_mouseRemainderX);
-        const int moveY = static_cast<int>(_mouseRemainderY);
-        _mouseRemainderX -= moveX;
-        _mouseRemainderY -= moveY;
-        if (moveX || moveY) {
-            UsbMouse.move(static_cast<int8_t>(constrain(moveX, -127, 127)),
-                          static_cast<int8_t>(constrain(moveY, -127, 127)));
-        }
     } else {
         const int trackballMovement = static_cast<int>(downEdges) - static_cast<int>(upEdges);
         if (trackballMovement != 0) {
@@ -283,16 +223,16 @@ void Application::update() {
             if (reading == LOW) {
                 _mouseButtonActive = true;
                 _buttonPressedAt = eventTime;
-                UsbMouse.press(MOUSE_LEFT);
+                _usb.pressMouseLeft();
             } else if (_mouseButtonActive) {
-                UsbMouse.release(MOUSE_LEFT);
+                _usb.releaseMouseLeft();
                 _mouseButtonActive = false;
                 const uint32_t heldFor = eventTime - _buttonPressedAt;
                 if (heldFor >= MOUSE_EXIT_HOLD_MS) {
                     _mouseMode = false;
                     _screen = Screen::HOME;
                     _selectedItem = 4;
-                    _mouseFilteredVelocityX = _mouseFilteredVelocityY = 0.0f;
+                    _usb.setMouseMode(false);
                     render();
                     Serial0.println("[USB] Mouse Mode exited");
                 }
@@ -403,7 +343,7 @@ void Application::runKeyboardFile(const String& path) {
     while(file.available()) {
         if(digitalRead(InputConfig::PIN_BOOT)==LOW) { delay(35); if(digitalRead(InputConfig::PIN_BOOT)==LOW) break; }
         String line=file.readStringUntil('\n'); line.replace("\r","");
-        if(!script) { UsbKeyboard.print(line); UsbKeyboard.write(KEY_RETURN); sent+=line.length()+1; continue; }
+        if(!script) { _usb.print(line); _usb.write(KEY_RETURN); sent+=line.length()+1; continue; }
         line.trim(); String upper=line; upper.toUpperCase();
         if(!line.length() || line.startsWith("#")) continue;
         if(upper.startsWith("TYPE ")) { String value=line.substring(5); UsbKeyboard.print(value); sent+=value.length(); }
@@ -423,9 +363,9 @@ void Application::runKeyboardFile(const String& path) {
                     uint8_t key=token.length()==1?static_cast<uint8_t>(token[0]):0;
                     if(token=="ENTER") key=KEY_RETURN; else if(token=="TAB") key=KEY_TAB;
                     else if(token=="ESC") key=KEY_ESC; else if(token=="DELETE") key=KEY_DELETE;
-                    if(ctrl) UsbKeyboard.press(KEY_LEFT_CTRL); if(alt) UsbKeyboard.press(KEY_LEFT_ALT);
+                    if(ctrl) _usb.press(KEY_LEFT_CTRL); if(alt) UsbKeyboard.press(KEY_LEFT_ALT);
                     if(shift) UsbKeyboard.press(KEY_LEFT_SHIFT); if(gui) UsbKeyboard.press(KEY_LEFT_GUI);
-                    if(key) UsbKeyboard.press(key); delay(40); UsbKeyboard.releaseAll();
+                    if(key) UsbKeyboard.press(key); delay(40); _usb.releaseAll();
                 }
                 if(plus<0) break; combo=combo.substring(plus+1);
             }
@@ -508,12 +448,12 @@ void Application::back() {
         return;
     }
     if (_screen == Screen::MOUSE_MODE) {
-        if (_mouseButtonActive) UsbMouse.release(MOUSE_LEFT);
+        if (_mouseButtonActive) _usb.releaseMouseLeft();
         _mouseButtonActive = false;
         _mouseMode = false;
         _screen = Screen::HOME;
         _selectedItem = 4;
-        _mouseFilteredVelocityX = _mouseFilteredVelocityY = 0.0f;
+        _usb.setMouseMode(false);
         render();
         Serial0.println("[USB] Mouse Mode exited");
         return;

@@ -15,9 +15,7 @@ void Application::select() {
         if (_selectedItem == 0) {
             _mouseMode = true;
             _mouseButtonActive = false;
-            _mouseFilteredVelocityX = _mouseFilteredVelocityY = 0.0f;
-            _mouseRemainderX = _mouseRemainderY = 0.0f;
-            _lastMouseFilterAt = millis();
+            _usb.setMouseMode(true);
             _screen = Screen::MOUSE_MODE;
             Serial0.println("[USB] Mouse Mode active; trackball controls pointer");
         } else {

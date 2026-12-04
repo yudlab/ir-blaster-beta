@@ -6,11 +6,12 @@
 #include "display/TFTDisplay.h"
 #include "storage/StorageManager.h"
 #include "ir/IRService.h"
+#include "app/UsbHIDController.h"
 
 class Application {
 public:
-    void begin();
-    void update();
+    void setup();
+    void loop();
     void moveSelection(int direction);
     void select();
     void back();
@@ -26,6 +27,7 @@ private:
     TFTDisplay _display;
     StorageManager _storage;
     IRService _ir;
+    UsbHIDController _usb;
 
     Screen _screen = Screen::HOME;
     int _selectedItem = 0;
@@ -100,10 +102,4 @@ private:
     bool _mouseMode = false;
     bool _mouseButtonActive = false;
     uint8_t _mouseSensitivity = 2; // Fast is the default.
-    uint32_t _lastMouseMovementAt = 0;
-    uint32_t _lastMouseFilterAt = 0;
-    float _mouseFilteredVelocityX = 0.0f;
-    float _mouseFilteredVelocityY = 0.0f;
-    float _mouseRemainderX = 0.0f;
-    float _mouseRemainderY = 0.0f;
 };

@@ -4,7 +4,8 @@ The firmware uses a lightweight, embedded-friendly version of Atomic Design. It 
 
 ## Source layout
 
-- `app/Application.cpp` — application lifecycle, main update loop, shared BOOT-button state machine and USB HID keyboard/mouse setup.
+- `app/Application.cpp` — application lifecycle and module orchestration. Keep this file focused on setup order and the main loop.
+- `app/UsbHIDController.*` — native USB HID mouse/keyboard ownership, pointer acceleration/filtering and low-level keyboard output. Its `setup()` is called once and its `loop()` is serviced on every application iteration.
 - `app/NavigationController.cpp` — entry point from the Home menu.
 - `app/SelectionController.cpp` — actions for the currently selected menu item, including IR workflows.
 - `app/InputController.cpp` — selection movement and trackball LED helpers.
@@ -12,6 +13,10 @@ The firmware uses a lightweight, embedded-friendly version of Atomic Design. It 
 - `app/views/ScreenRenderer.cpp` — maps application screen state to a view.
 - `app/components/ScreenComponents.*` — reusable list and message drawing primitives.
 - `display/`, `ir/`, `storage/` — hardware/display, IR protocol and filesystem services.
+
+## Module lifecycle
+
+`main.cpp` calls `Application::setup()` once and `Application::loop()` continuously. The application calls each active module's `setup()` during initialisation and its `loop()` on every iteration. A module may have an intentionally lightweight loop when it has no periodic work; device-specific logic stays inside the module rather than leaking into the application coordinator.
 
 ## Adding a menu option
 
