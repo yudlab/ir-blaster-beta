@@ -346,12 +346,12 @@ void Application::runKeyboardFile(const String& path) {
         if(!script) { _usb.print(line); _usb.write(KEY_RETURN); sent+=line.length()+1; continue; }
         line.trim(); String upper=line; upper.toUpperCase();
         if(!line.length() || line.startsWith("#")) continue;
-        if(upper.startsWith("TYPE ")) { String value=line.substring(5); UsbKeyboard.print(value); sent+=value.length(); }
-        else if(upper=="ENTER") UsbKeyboard.write(KEY_RETURN);
-        else if(upper=="TAB") UsbKeyboard.write(KEY_TAB);
-        else if(upper=="SPACE") UsbKeyboard.write(' ');
-        else if(upper=="BACKSPACE") UsbKeyboard.write(KEY_BACKSPACE);
-        else if(upper=="ESC") UsbKeyboard.write(KEY_ESC);
+        if(upper.startsWith("TYPE ")) { String value=line.substring(5); _usb.print(value); sent+=value.length(); }
+        else if(upper=="ENTER") _usb.write(KEY_RETURN);
+        else if(upper=="TAB") _usb.write(KEY_TAB);
+        else if(upper=="SPACE") _usb.write(' ');
+        else if(upper=="BACKSPACE") _usb.write(KEY_BACKSPACE);
+        else if(upper=="ESC") _usb.write(KEY_ESC);
         else if(upper.startsWith("DELAY ")) delay(constrain(static_cast<uint32_t>(upper.substring(6).toInt()),0UL,10000UL));
         else if(upper.startsWith("HOTKEY ")) {
             String combo=upper.substring(7); bool ctrl=false,alt=false,shift=false,gui=false;
@@ -363,16 +363,16 @@ void Application::runKeyboardFile(const String& path) {
                     uint8_t key=token.length()==1?static_cast<uint8_t>(token[0]):0;
                     if(token=="ENTER") key=KEY_RETURN; else if(token=="TAB") key=KEY_TAB;
                     else if(token=="ESC") key=KEY_ESC; else if(token=="DELETE") key=KEY_DELETE;
-                    if(ctrl) _usb.press(KEY_LEFT_CTRL); if(alt) UsbKeyboard.press(KEY_LEFT_ALT);
-                    if(shift) UsbKeyboard.press(KEY_LEFT_SHIFT); if(gui) UsbKeyboard.press(KEY_LEFT_GUI);
-                    if(key) UsbKeyboard.press(key); delay(40); _usb.releaseAll();
+                    if(ctrl) _usb.press(KEY_LEFT_CTRL); if(alt) _usb.press(KEY_LEFT_ALT);
+                    if(shift) _usb.press(KEY_LEFT_SHIFT); if(gui) _usb.press(KEY_LEFT_GUI);
+                    if(key) _usb.press(key); delay(40); _usb.releaseAll();
                 }
                 if(plus<0) break; combo=combo.substring(plus+1);
             }
         }
         delay(8); yield();
     }
-    file.close(); UsbKeyboard.releaseAll();
+    file.close(); _usb.releaseAll();
     _messageTitle="KEYBOARD FINISHED"; _messageBody="File: "+path+"\nCharacters typed: "+String(sent);
     _screen=Screen::MESSAGE; render();
 }
