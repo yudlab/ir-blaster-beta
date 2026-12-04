@@ -1,5 +1,5 @@
-#include "Application.h"
-#include "components/ScreenComponents.h"
+#include "app/Application.h"
+#include "app/components/ScreenComponents.h"
 #include <SD_MMC.h>
 
 void Application::render() {
