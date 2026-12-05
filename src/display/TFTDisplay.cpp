@@ -16,7 +16,7 @@ bool TFTDisplay::begin() {
     
     _tft.setTextWrap(true);
     _tft.fillScreen(ST77XX_BLACK);
-    drawMessage("ESP IR BLASTER", "Display initialised");
+    drawMessage("ESP-TOOLBOX", "Display initialised");
     return true;
 }
 
@@ -61,7 +61,7 @@ void TFTDisplay::drawHome(int selectedItem, const String& status) {
     _lastHomeStatus = status;
     _tft.setRotation(DisplayConfig::ROTATION);
     _tft.fillScreen(ST77XX_BLACK);
-    drawHeader("ESP IR BLASTER");
+    drawHeader("ESP-TOOLBOX");
     const int start = homeStart(selectedItem);
     for (int row = 0; row < HOME_VISIBLE && start + row < HOME_COUNT; ++row)
         drawMenuItem(homeY(row), HOME_ITEMS[start + row], start + row == selectedItem);
