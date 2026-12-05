@@ -20,7 +20,8 @@ void Application::moveSelection(int direction) {
         case Screen::KEYBOARD_MENU: count = 2; break;
         case Screen::KEYBOARD_FILES: count = _keyboardFiles.empty() ? 1 : static_cast<int>(_keyboardFiles.size()); break;
         case Screen::IR_MENU: count = 6; break;
-        case Screen::IR_COPY_BRANDS: count = _irItems.empty() ? 1 : static_cast<int>(_irItems.size()); break;
+        case Screen::IR_BRAND_LETTERS:
+        case Screen::IR_BRAND_LIST: count = brandItemCount(); break;
         case Screen::IR_COPY_MATCH: count = 2; break;
         case Screen::IR_RUN_SOURCE: count = 2; break;
         case Screen::IR_SAVE_TARGET: count = _irItems.empty() ? 1 : static_cast<int>(_irItems.size()); break;

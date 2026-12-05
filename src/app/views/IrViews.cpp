@@ -54,14 +54,11 @@ void Application::selectIr() {
             _irItems.push_back(" [ New remote ]");
             _screen = Screen::IR_SAVE_TARGET;
         } else if (_selectedItem == 1) {
-            _ir.listCopyBrands(_irItems);
-            _screen = Screen::IR_COPY_BRANDS;
+            openBrandLetters(true);
+            return;
         } else if (_selectedItem == 2) {
-            _universalLevel = 0;
-            _universalOffset = 0;
-            _ir.listUniversalBrands(_irItems, _universalOffset,
-                                    UNIVERSAL_PAGE_SIZE, &_universalHasMore);
-            _screen = Screen::IR_UNIVERSAL;
+            openBrandLetters(false);
+            return;
         } else if (_selectedItem == 3) {
             _ir.listShortcuts(_irItems);
             _screen = Screen::IR_SHORTCUTS;
@@ -77,23 +74,8 @@ void Application::selectIr() {
     }
 
 
-    if (_screen == Screen::IR_COPY_BRANDS) {
-        if (_irItems.empty() || !_ir.beginCopyBrand(_irItems[_selectedItem])) {
-            _messageTitle = "COPY UNAVAILABLE";
-            _messageBody = "Could not open the selected brand folder.";
-            _screen = Screen::IR_STATUS;
-        } else {
-            static const char* buttons[] = {"Power", "Volume_Up", "Volume_Down", "Mute"};
-            _copyButtonIndex = 0;
-            if (_ir.beginCopyCapture(buttons[0])) _screen = Screen::IR_COPY_WAIT;
-            else {
-                _messageTitle = "RECEIVER NOT READY";
-                _messageBody = "Could not start IR capture.";
-                _screen = Screen::IR_STATUS;
-            }
-        }
-        _selectedItem = 0;
-        render();
+    if (_screen == Screen::IR_BRAND_LETTERS || _screen == Screen::IR_BRAND_LIST) {
+        selectBrand();
         return;
     }
     if (_screen == Screen::IR_COPY_MATCH) {
@@ -189,10 +171,7 @@ void Application::selectIr() {
         }
 
         if (pageChanged) {
-            if (_universalLevel == 0) {
-                _ir.listUniversalBrands(_irItems, _universalOffset,
-                                        UNIVERSAL_PAGE_SIZE, &_universalHasMore);
-            } else if (_universalLevel == 1) {
+            if (_universalLevel == 1) {
                 _ir.listUniversalCategories(_universalBrand, _irItems, _universalOffset,
                                             UNIVERSAL_PAGE_SIZE, &_universalHasMore);
             } else if (_universalLevel == 2) {
@@ -218,14 +197,7 @@ void Application::selectIr() {
                 return;
             }
 
-            if (_universalLevel == 0) {
-                _universalBrand = _irItems[_selectedItem];
-                _universalOffset = 0;
-                _ir.listUniversalCategories(_universalBrand, _irItems,
-                                            _universalOffset, UNIVERSAL_PAGE_SIZE,
-                                            &_universalHasMore);
-                _universalLevel = 1;
-            } else if (_universalLevel == 1) {
+            if (_universalLevel == 1) {
                 _universalCategory = _irItems[_selectedItem];
                 _universalOffset = 0;
                 _ir.listUniversalFiles(_universalBrand, _universalCategory, _irItems,
@@ -339,6 +311,10 @@ void Application::selectIr() {
 }
 
 void Application::backIr() {
+    if (_screen == Screen::IR_BRAND_LETTERS || _screen == Screen::IR_BRAND_LIST) {
+        backBrand();
+        return;
+    }
     if (_screen == Screen::IR_STATUS || _screen == Screen::IR_SAVE_WAIT || _screen == Screen::IR_COPY_WAIT) {
         if (_screen == Screen::IR_SAVE_WAIT || _screen == Screen::IR_COPY_WAIT) _ir.cancelScreenLearn();
         _screen = Screen::IR_MENU;
@@ -377,14 +353,13 @@ void Application::backIr() {
             _ir.listUniversalCategories(_universalBrand, _irItems,
                                         0, UNIVERSAL_PAGE_SIZE, &_universalHasMore);
             _universalLevel = 1;
-        } else if (_universalLevel == 1) {
-            _ir.listUniversalBrands(_irItems, 0, UNIVERSAL_PAGE_SIZE, &_universalHasMore);
-            _universalLevel = 0;
         } else {
-            _screen = Screen::IR_MENU;
-            _selectedItem = 2;
+            loadBrandPage();
+            _selectedItem = _brandSelection < static_cast<int>(_irItems.size()) ? _brandSelection : 0;
+            render();
+            return;
         }
-        _selectedItem = (_screen == Screen::IR_MENU) ? 2 : 0;
+        _selectedItem = 0;
         render();
         return;
     }
@@ -394,7 +369,7 @@ void Application::backIr() {
         render();
         return;
     }
-    if (_screen == Screen::IR_COPY_BRANDS || _screen == Screen::IR_COPY_MATCH) { _screen = Screen::IR_MENU; _selectedItem = 1; render(); return; }
+    if (_screen == Screen::IR_COPY_MATCH) { _screen = Screen::IR_MENU; _selectedItem = 1; render(); return; }
     if (_screen == Screen::IR_RUN_SOURCE || _screen == Screen::IR_SAVE_TARGET || _screen == Screen::IR_SAVED_REMOTES || _screen == Screen::IR_DATABASE ||
         _screen == Screen::IR_SCRIPTS) {
         _screen = Screen::IR_MENU;
@@ -412,8 +387,9 @@ void Application::renderIr() {
             _display.drawList("IR", items, _selectedItem, _ir.ready() ? "IR RX/TX READY" : "IR HARDWARE NOT READY");
             break;
         }
-        case Screen::IR_COPY_BRANDS:
-            _display.drawList("COPY REMOTE: BRAND", _irItems, _selectedItem, "Only this brand will be scanned");
+        case Screen::IR_BRAND_LETTERS:
+        case Screen::IR_BRAND_LIST:
+            renderBrand();
             break;
         case Screen::IR_COPY_WAIT: {
             static const char* labels[] = {"Power", "Volume +", "Volume -", "Mute"};
@@ -446,11 +422,9 @@ void Application::renderIr() {
             _display.drawList(_selectedRemote, _irItems, _selectedItem, _irItems.empty() ? "No saved buttons" : "Select to transmit");
             break;
         case Screen::IR_UNIVERSAL: {
-            const String title = _universalLevel == 0 ? "IRDB BRANDS" :
-                                 _universalLevel == 1 ? _universalBrand :
+            const String title = _universalLevel == 1 ? _universalBrand :
                                  _universalLevel == 2 ? _universalCategory : _universalFile;
-            const String footer = _universalLevel == 0 ? "Browse /codes by brand" :
-                                  _universalLevel == 1 ? "Choose device category" :
+            const String footer = _universalLevel == 1 ? "Choose device category" :
                                   _universalLevel == 2 ? "Choose CSV code set" : "Select a button";
             std::vector<String> labels = _irItems;
             if (_universalOffset > 0) labels.emplace_back("[<] Previous page");

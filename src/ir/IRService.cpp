@@ -607,8 +607,18 @@ bool IRService::runSavedScript(const String& name) {
 }
 
 
+namespace {
+// ASCII brand initials; '#' groups digits, symbols and other non-A-Z initials.
+char brandInitial(const String& name) {
+    if (!name.length()) return '#';
+    char c = name[0];
+    if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+    return c >= 'A' && c <= 'Z' ? c : '#';
+}
+}
+
 void IRService::listUniversalBrands(std::vector<String>& items, size_t offset,
-                                   size_t limit, bool* hasMore) {
+                                   size_t limit, bool* hasMore, char initial) {
     items.clear();
     if (hasMore) *hasMore = false;
     if (!limit) return;
@@ -617,28 +627,27 @@ void IRService::listUniversalBrands(std::vector<String>& items, size_t offset,
     if (!root || !root.isDirectory()) { if (root) root.close(); return; }
 
     size_t seen = 0;
+    size_t scanned = 0;
     File entry = root.openNextFile();
     while (entry) {
         if (entry.isDirectory()) {
-            if (seen++ < offset) {
-                entry.close();
-                entry = root.openNextFile();
-                if ((seen & 0x0F) == 0) yield();
-                continue;
-            }
-            if (items.size() >= limit) {
-                if (hasMore) *hasMore = true;
-                entry.close();
-                break;
-            }
             String name = entry.name();
             const int slash = name.lastIndexOf('/');
             if (slash >= 0) name.remove(0, slash + 1);
-            items.emplace_back(name);
+            if (name.length() && (!initial || brandInitial(name) == initial)) {
+                if (seen++ >= offset) {
+                    if (items.size() >= limit) {
+                        if (hasMore) *hasMore = true;
+                        entry.close();
+                        break;
+                    }
+                    items.emplace_back(name);
+                }
+            }
         }
         entry.close();
+        if ((++scanned & 0x0F) == 0) yield();
         entry = root.openNextFile();
-        if ((seen & 0x0F) == 0) yield();
     }
     root.close();
 }

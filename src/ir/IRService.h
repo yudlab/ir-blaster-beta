@@ -23,7 +23,7 @@ public:
     void listSavedButtons(const String& remote, std::vector<String>& items);
     void listDatabaseCodes(std::vector<String>& items);
     void listUniversalBrands(std::vector<String>& items, size_t offset = 0,
-                             size_t limit = 32, bool* hasMore = nullptr);
+                             size_t limit = 32, bool* hasMore = nullptr, char initial = '\0');
     void listUniversalCategories(const String& brand, std::vector<String>& items,
                                  size_t offset = 0, size_t limit = 32, bool* hasMore = nullptr);
     void listUniversalFiles(const String& brand, const String& category, std::vector<String>& items,
