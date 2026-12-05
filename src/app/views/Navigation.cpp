@@ -42,6 +42,7 @@ void Application::moveSelection(int direction) {
 }
 
 void Application::select() {
+    _horizontalNav.clearCandidate();
     if (_usb.keyboardActive()) return;
     confirmSelection();
     if (_screen == Screen::HOME) openHomeItem();
@@ -54,6 +55,7 @@ void Application::select() {
 }
 
 void Application::back() {
+    _horizontalNav.clearCandidate();
     if (_usb.keyboardActive()) return;
     if (isUsbScreen()) backUsb();
     else if (isIrScreen()) backIr();
@@ -66,7 +68,7 @@ void Application::back() {
 void Application::openHomeItem() {
     switch (_selectedItem) {
         case 0: _screen = Screen::IR_MENU; _selectedItem = 0; break;
-        case 1: _messageTitle = "TRACKBALL"; _messageBody = "UP / DOWN: move selection\nLEFT: back  RIGHT: open\nBOOT: double select, single back, hold home"; _screen = Screen::MESSAGE; break;
+        case 1: _messageTitle = "TRACKBALL"; _messageBody = "UP / DOWN: move selection\nLEFT: roll to back  RIGHT: roll to open\nBOOT: double select, single back, hold home"; _screen = Screen::MESSAGE; break;
         case 2:
             if (!_storage.isMounted()) _storage.begin();
             _screen = Screen::SD_TOOLBOX;
@@ -88,6 +90,7 @@ void Application::openHomeItem() {
 }
 
 void Application::returnHome() {
+    _horizontalNav.clearCandidate();
     if (isIrScreen()) _ir.cancel();
     if (isWifiScreen()) _wifi.stop();
     if (isBluetoothScreen()) { _ble.stop(); _lastBleState = _ble.state(); }

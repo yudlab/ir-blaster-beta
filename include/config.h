@@ -68,6 +68,11 @@ namespace TrackballConfig {
     constexpr bool INPUT_ACTIVE_LOW = true;
     constexpr bool LED_ACTIVE_HIGH = true;
     constexpr uint32_t POLL_MS = 2;
+    // Navigation only: deliberate horizontal rolls; USB pointer is unfiltered.
+    constexpr uint16_t NAV_HORIZONTAL_EDGES = 3;
+    constexpr uint32_t NAV_HORIZONTAL_WINDOW_MS = 350;
+    constexpr uint32_t NAV_VERTICAL_GUARD_MS = 120;
+    constexpr uint32_t NAV_HORIZONTAL_RELEASE_MS = 200;
 }
 
 // GOOUUU onboard microSD slot: SD_MMC, 1-bit mode.

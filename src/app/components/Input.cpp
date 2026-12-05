@@ -107,6 +107,7 @@ void Application::armInputAfterStartup() {
     _buttonQuietSince = now;
     _trackballArmed = false;
     _buttonArmed = false;
+    _horizontalNav.reset();
     _trackballPrevious = readTrackballLevels();
     _lastTrackballPoll = now;
     trackballUpEdges = trackballDownEdges = trackballLeftEdges = trackballRightEdges = 0;
@@ -156,21 +157,29 @@ void Application::updateTrackball() {
     trackballLeftEdges = 0;
     trackballRightEdges = 0;
 
-    if (_usb.keyboardActive()) return;
+    if (_usb.keyboardActive()) {
+        _horizontalNav.reset();
+        return;
+    }
     if (_usb.mouseMode()) {
+        _horizontalNav.reset();
         _usb.updateMouse(upEdges, downEdges, leftEdges, rightEdges);
-    } else {
-        const int trackballMovement = static_cast<int>(downEdges) - static_cast<int>(upEdges);
-        if (trackballMovement != 0) {
-            Serial.printf("[TRACKBALL] UP=%u DOWN=%u movement=%d\n",
-                          upEdges, downEdges, trackballMovement);
-            moveSelection(trackballMovement);
-        }
-        if (leftEdges) back();
-        if (rightEdges) {
-            Serial0.println("[INPUT] Trackball RIGHT -> Select");
-            select();
-        }
+        return;
+    }
+
+    const auto action = _horizontalNav.update(millis(), upEdges, downEdges, leftEdges, rightEdges);
+    const int trackballMovement = static_cast<int>(downEdges) - static_cast<int>(upEdges);
+    if (trackballMovement != 0) {
+        Serial.printf("[TRACKBALL] UP=%u DOWN=%u movement=%d\n",
+                      upEdges, downEdges, trackballMovement);
+        moveSelection(trackballMovement);
+    }
+    if (action == HorizontalNavigation::Action::Back) {
+        Serial0.println("[INPUT] Trackball LEFT -> Back");
+        back();
+    } else if (action == HorizontalNavigation::Action::Select) {
+        Serial0.println("[INPUT] Trackball RIGHT -> Select");
+        select();
     }
 }
 

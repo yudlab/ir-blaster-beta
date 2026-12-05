@@ -7,6 +7,8 @@
 #include "storage/StorageManager.h"
 #include "ir/IRService.h"
 #include "app/components/UsbHid.h"
+#include "app/components/HorizontalNavigation.h"
+#include "config.h"
 #include "wifi/WifiExplorer.h"
 #include "bluetooth/BluetoothService.h"
 
@@ -44,6 +46,9 @@ private:
     int _selectedItem = 0;
     int _selectedFile = 0;
     int _viewerReturnSelection = 0;
+    HorizontalNavigation _horizontalNav{TrackballConfig::NAV_HORIZONTAL_EDGES,
+        TrackballConfig::NAV_HORIZONTAL_WINDOW_MS, TrackballConfig::NAV_VERTICAL_GUARD_MS,
+        TrackballConfig::NAV_HORIZONTAL_RELEASE_MS};
     bool _trackballArmed = false;
     bool _buttonArmed = false;
     uint32_t _inputStartupAt = 0;
