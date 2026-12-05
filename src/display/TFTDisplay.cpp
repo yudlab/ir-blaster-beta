@@ -163,6 +163,6 @@ void TFTDisplay::drawSystemInfo() {
     drawText("Free heap: " + String(ESP.getFreeHeap() / 1024) + " KB", 8, 96, 1, ST77XX_WHITE, ST77XX_BLACK);
     drawText(String("PSRAM: ") + (psramFound() ? "Available" : "Not found"), 8, 120, 1, ST77XX_WHITE, ST77XX_BLACK);
     drawText("SD: SDMMC 1-bit", 8, 144, 1, ST77XX_WHITE, ST77XX_BLACK);
-    drawText("IR database: irdb by Simon Peter and contributors", 8, 174, 1, ST77XX_YELLOW, ST77XX_BLACK);
+    drawText("IR: raw command capture and replay", 8, 174, 1, ST77XX_YELLOW, ST77XX_BLACK);
     drawText("Long press to return", 8, 222, 1, ST77XX_GREEN, ST77XX_BLACK);
 }

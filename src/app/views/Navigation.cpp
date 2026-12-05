@@ -5,7 +5,7 @@ bool Application::isUsbScreen() const {
     return _screen >= Screen::MOUSE_MENU && _screen <= Screen::KEYBOARD_FILES;
 }
 bool Application::isIrScreen() const {
-    return _screen >= Screen::IR_MENU && _screen <= Screen::IR_SHORTCUTS;
+    return _screen >= Screen::IR_MENU && _screen <= Screen::IR_RESULT;
 }
 bool Application::isStorageScreen() const {
     return _screen >= Screen::SD_TOOLBOX && _screen <= Screen::IMAGE_VIEWER;
@@ -19,22 +19,9 @@ void Application::moveSelection(int direction) {
         case Screen::MOUSE_SENSITIVITY: count = UsbHid::SENSITIVITY_LEVELS; break;
         case Screen::KEYBOARD_MENU: count = 2; break;
         case Screen::KEYBOARD_FILES: count = _keyboardFiles.empty() ? 1 : static_cast<int>(_keyboardFiles.size()); break;
-        case Screen::IR_MENU: count = 6; break;
-        case Screen::IR_BRAND_LETTERS:
-        case Screen::IR_BRAND_LIST: count = brandItemCount(); break;
-        case Screen::IR_COPY_MATCH: count = 2; break;
-        case Screen::IR_RUN_SOURCE: count = 2; break;
-        case Screen::IR_SAVE_TARGET: count = _irItems.empty() ? 1 : static_cast<int>(_irItems.size()); break;
-        case Screen::IR_UNIVERSAL:
-            count = static_cast<int>(_irItems.size()) +
-                    (_universalOffset > 0 ? 1 : 0) + (_universalHasMore ? 1 : 0);
-            if (count < 1) count = 1;
-            break;
-        case Screen::IR_BUTTON_ACTION: case Screen::IR_SHORTCUTS:
-            count = _irItems.empty() ? 1 : static_cast<int>(_irItems.size());
-            break;
-        case Screen::IR_SAVED_REMOTES: case Screen::IR_SAVED_BUTTONS:
-        case Screen::IR_DATABASE: case Screen::IR_SCRIPTS: count = _irItems.empty() ? 1 : static_cast<int>(_irItems.size()); break;
+        case Screen::IR_MENU: count = 3; break;
+        case Screen::IR_MULTI_NEXT: count = 2; break;
+        case Screen::IR_REPLAY_LIST: count = irItemCount(); break;
         case Screen::SD_TOOLBOX: count = 6; break;
         case Screen::SD_BROWSER:
             count = static_cast<int>(_directoryEntries.size()) + 4 +
@@ -90,6 +77,7 @@ void Application::openHomeItem() {
 }
 
 void Application::returnHome() {
+    if (isIrScreen()) _ir.cancel();
     _screen = Screen::HOME;
     _selectedItem = 0;
     render();

@@ -12,7 +12,7 @@ void Application::begin() {
     Serial0.printf("[APP] SD mounted: %s\n", _storage.isMounted() ? "yes" : "no");
     _ir.begin();
     if (!_ir.ready()) setTrackballError(true);
-    Serial0.println("[IR] Type HELP in the USB serial monitor for remote/script commands.");
+    Serial0.println("[IR] Use the on-screen IR menu to save or replay commands.");
     render();
     Serial0.println("[APP] Initial screen rendered");
 }

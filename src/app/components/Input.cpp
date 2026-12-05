@@ -196,7 +196,6 @@ void Application::updateButton() {
             if (duration >= InputConfig::HOLD_TO_HOME_MS) {
                 if (!_buttonHoldHandled) {
                     _buttonPendingClick = false;
-                    if (_screen == Screen::IR_SAVE_WAIT || _screen == Screen::IR_COPY_WAIT) _ir.cancelScreenLearn();
                     Serial.println("[BTN] Hold -> Home");
                     returnHome();
                 }
@@ -226,7 +225,6 @@ void Application::updateButton() {
         _buttonHoldHandled = true;
         _buttonPendingClick = false;
         _buttonSecondClickCandidate = false;
-        if (_screen == Screen::IR_SAVE_WAIT || _screen == Screen::IR_COPY_WAIT) _ir.cancelScreenLearn();
         Serial.println("[BTN] Hold -> Home");
         returnHome();
     }

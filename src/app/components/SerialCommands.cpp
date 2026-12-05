@@ -20,7 +20,7 @@ void Application::updateSerial() {
                     if (channel >= 0) setTrackballLed(channel, true);
                 }
             } else if (serialLine.length()) {
-                _ir.handleCommand(serialLine, Serial);
+                Serial.println("Unknown command. Use the IR menu or LED commands.");
             }
             serialLine = "";
             continue;
