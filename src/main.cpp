@@ -1,4 +1,7 @@
 #include <Arduino.h>
+#include <esp_arduino_version.h>
+#include <esp_heap_caps.h>
+#include <esp_system.h>
 #include "config.h"
 #include "app/Application.h"
 
@@ -24,6 +27,13 @@ void setup() {
                    static_cast<unsigned long>(getCpuFrequencyMhz()),
                    static_cast<unsigned>(ESP.getFreeHeap()),
                    static_cast<unsigned>(ESP.getFreePsram()));
+    Serial0.printf("Arduino ESP32: %s | SDK: %s | Reset reason: %d\n",
+                   ESP_ARDUINO_VERSION_STR, ESP.getSdkVersion(), static_cast<int>(esp_reset_reason()));
+    Serial0.printf("Internal heap: %u free, largest block %u | PSRAM total: %u\n",
+                   static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+                   static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+                   static_cast<unsigned>(ESP.getPsramSize()));
+    if (!psramFound()) Serial0.println("[MEM] PSRAM not detected; using internal RAM.");
     Serial0.println("Verbose UART logging: enabled (UART0 / Serial0)");
     Serial0.println("================================================");
     Serial0.flush();

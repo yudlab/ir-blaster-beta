@@ -1,6 +1,18 @@
 #include "BluetoothService.h"
 #include "GattRegistry.h"
 #include <algorithm>
+#include <esp_arduino_version.h>
+#include <esp_heap_caps.h>
+
+#if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 3, 7)
+#include <esp32-hal-bt.h>
+
+// Arduino 3.3.7+ releases unused BLE controller memory in initArduino(),
+// before setup(). NimBLE-Arduino 2.3.7 does not register with that hook.
+// A strong definition overrides the weak framework default at link time.
+// Reserve only BLE memory; this does not start the radio at boot.
+extern "C" bool bleInUse(void) { return true; }
+#endif
 
 namespace {
 constexpr uint8_t MAX_DEVICES = 40;
@@ -14,8 +26,31 @@ void BluetoothService::scan() {
     clearConnection();
     _devices.clear();
     _error = "";
-    if (!NimBLEDevice::isInitialized() && !NimBLEDevice::init("ESP-Toolbox")) {
-        fail("BLE initialisation failed."); return;
+    if (!NimBLEDevice::isInitialized()) {
+        Serial0.printf("[BLE] Init requested: internal free=%u largest=%u PSRAM free=%u\n",
+                       static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+                       static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+                       static_cast<unsigned>(ESP.getFreePsram()));
+#if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 3, 12)
+        const bool released = btMemReleased(BT_MODE_BLE);
+        Serial0.printf("[BLE] Controller memory: %s\n", released ? "RELEASED" : "reserved");
+        if (released) {
+            fail("BLE controller memory was released at boot. Check framework/build.");
+            return;
+        }
+#endif
+        if (!heap_caps_check_integrity_all(false)) {
+            Serial0.println("[BLE] Heap integrity check failed; refusing controller initialisation.");
+            fail("Heap integrity check failed.");
+            return;
+        }
+        Serial0.println("[BLE] Starting NimBLE controller...");
+        Serial0.flush();
+        if (!NimBLEDevice::init("ESP-Toolbox")) {
+            fail("BLE initialisation failed."); return;
+        }
+        Serial0.printf("[BLE] Controller ready; free heap=%u\n",
+                       static_cast<unsigned>(ESP.getFreeHeap()));
     }
     auto* scanner = NimBLEDevice::getScan();
     if (scanner->isScanning()) scanner->stop();
@@ -28,6 +63,7 @@ void BluetoothService::scan() {
         fail("Could not start BLE scan."); return;
     }
     _state = State::Scanning;
+    Serial0.println("[BLE] Scan started.");
 }
 
 void BluetoothService::finishScan() {
@@ -47,6 +83,7 @@ void BluetoothService::finishScan() {
         return a.rssi > b.rssi;
     });
     _state = State::Devices;
+    Serial0.printf("[BLE] Scan finished: %u devices\n", static_cast<unsigned>(_devices.size()));
 }
 
 void BluetoothService::connect(size_t index) {
