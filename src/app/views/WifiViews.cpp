@@ -1,0 +1,90 @@
+#include "app/Application.h"
+
+bool Application::isWifiScreen() const {
+    return _screen >= Screen::WIFI_MODE && _screen <= Screen::WIFI_SESSION;
+}
+
+void Application::openWifi() {
+    _wifi.stop();
+    if (!_storage.isMounted() && !_storage.begin()) {
+        _messageTitle = "SD NOT READY";
+        _messageBody = "Insert an SD card to use Wi-Fi Explorer.";
+        _screen = Screen::MESSAGE;
+        render();
+        return;
+    }
+    _wifi.loadSettings();
+    _screen = Screen::WIFI_MODE;
+    _selectedItem = _wifi.lastMode() == "network" ? 1 : 0;
+    render();
+}
+
+void Application::selectWifi() {
+    if (_screen == Screen::WIFI_MODE && _selectedItem == 1) {
+        _screen = Screen::WIFI_NETWORK;
+        _selectedItem = 0;
+    } else if (_screen == Screen::WIFI_MODE || _screen == Screen::WIFI_NETWORK) {
+        const bool hotspot = _screen == Screen::WIFI_MODE;
+        if (hotspot) _wifi.startHotspot();
+        else if (_wifi.hasSavedNetwork() && _selectedItem == 0) _wifi.startSavedNetwork();
+        else _wifi.startHotspot(true);
+        _screen = Screen::WIFI_SESSION;
+        _lastWifiState = _wifi.state();
+    } else if (_screen == Screen::WIFI_SESSION && _wifi.state() == WifiExplorer::State::Error) {
+        backWifi();
+        return;
+    }
+    render();
+}
+
+void Application::backWifi() {
+    if (_screen == Screen::WIFI_MODE) {
+        returnHome();
+        return;
+    }
+    _wifi.stop();
+    _screen = Screen::WIFI_MODE;
+    _selectedItem = _wifi.lastMode() == "network" ? 1 : 0;
+    render();
+}
+
+void Application::updateWifi() {
+    _wifi.update();
+    if (_screen == Screen::WIFI_SESSION && _lastWifiState != _wifi.state()) {
+        _lastWifiState = _wifi.state();
+        render();
+    }
+}
+
+void Application::renderWifi() {
+    if (_screen == Screen::WIFI_MODE) {
+        _display.drawList("WI-FI EXPLORER", {"ESP Hotspot", "Connect to network"},
+                          _selectedItem, "Choose connection every time");
+        return;
+    }
+    if (_screen == Screen::WIFI_NETWORK) {
+        std::vector<String> options;
+        if (_wifi.hasSavedNetwork()) options.push_back("Saved: " + _wifi.savedSsid());
+        options.emplace_back("Set up new network");
+        _display.drawList("WI-FI NETWORK", options, _selectedItem, "2.4 GHz Wi-Fi");
+        return;
+    }
+    using State = WifiExplorer::State;
+    const State state = _wifi.state();
+    if (state == State::Error || state == State::Off) {
+        _display.drawMessage("WI-FI ERROR", _wifi.error() + "\nBack: choose mode again.");
+        return;
+    }
+    if (state == State::Connecting) {
+        _display.drawMessage("CONNECTING", "Joining Wi-Fi network...\nBack: cancel.");
+        return;
+    }
+    String body;
+    if (state == State::Hotspot || state == State::Setup) {
+        body = "Join: " + _wifi.hotspotName() + "\nWi-Fi password: " + _wifi.sessionPassword() + "\n";
+    } else body = "Network: " + _wifi.savedSsid() + "\n";
+    body += "Open: http://" + _wifi.address() + "\nLogin: admin\nPassword: " + _wifi.sessionPassword();
+    if (!_wifi.settingsSaved()) body += "\nSD settings not saved.";
+    body += "\nBack: stop Wi-Fi.";
+    _display.drawMessage(state == State::Setup ? "NETWORK SETUP" : "WI-FI EXPLORER", body);
+}

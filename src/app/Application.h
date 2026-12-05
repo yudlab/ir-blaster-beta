@@ -7,6 +7,7 @@
 #include "storage/StorageManager.h"
 #include "ir/IRService.h"
 #include "app/components/UsbHid.h"
+#include "wifi/WifiExplorer.h"
 
 class Application {
 public:
@@ -20,13 +21,15 @@ private:
     enum class Screen {
         HOME, MOUSE_MENU, MOUSE_MODE, MOUSE_SENSITIVITY, KEYBOARD_MENU, KEYBOARD_FILES, IR_MENU, IR_CAPTURE, IR_MULTI_NEXT, IR_REPLAY_LIST, IR_REPLAY_WAIT, IR_RESULT,
         SD_TOOLBOX, SD_BROWSER, SD_INFO, SD_RESULT,
-        SD_FORMAT_CONFIRM, SD_DELETE_CONFIRM, IMAGE_VIEWER, SYSTEM_INFO, MESSAGE
+        SD_FORMAT_CONFIRM, SD_DELETE_CONFIRM, IMAGE_VIEWER, WIFI_MODE, WIFI_NETWORK, WIFI_SESSION, SYSTEM_INFO, MESSAGE
     };
 
     TFTDisplay _display;
     StorageManager _storage;
     IRService _ir;
     UsbHid _usb;
+    WifiExplorer _wifi{_storage};
+    WifiExplorer::State _lastWifiState = WifiExplorer::State::Off;
 
     Screen _screen = Screen::HOME;
     int _selectedItem = 0;
@@ -92,6 +95,12 @@ private:
     void updateButton();
     void updateSerial();
     void updateKeyboard();
+    void updateWifi();
+    void openWifi();
+    void selectWifi();
+    void backWifi();
+    void renderWifi();
+    bool isWifiScreen() const;
     void exitMouseMode();
     void selectUsb();
     void backUsb();

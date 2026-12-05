@@ -6,7 +6,8 @@
 - `components/Input.cpp`: BOOT interrupt queue, button gestures, trackball sampling, expansion-board probes and LED confirmation.
 - `components/SerialCommands.cpp`: serial navigation and IR/LED command dispatch.
 - `views/Navigation.cpp`: common navigation, feature dispatch and Home.
-- `views/UsbViews.cpp`, `IrViews.cpp`, `StorageViews.cpp`: feature-specific select/back/render and workflow handling.
+- `views/UsbViews.cpp`, `IrViews.cpp`, `StorageViews.cpp`, `WifiViews.cpp`: feature-specific select/back/render and workflow handling.
+- `wifi/WifiExplorer`, `ExplorerHttp`, `ExplorerPage`: on-demand Wi-Fi lifecycle, authenticated SD file API and embedded responsive browser UI. No extra RTOS task.
 
 To add a screen to an existing feature, keep its enum in that feature's contiguous range and update its select/back/render handlers and selection count. To add a new feature, register a screen group in Navigation and call its update from Application if needed. Do not add blocking loops to Application.
 

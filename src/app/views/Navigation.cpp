@@ -14,7 +14,9 @@ bool Application::isStorageScreen() const {
 void Application::moveSelection(int direction) {
     int count = 1;
     switch (_screen) {
-        case Screen::HOME: count = 6; break;
+        case Screen::HOME: count = 7; break;
+        case Screen::WIFI_MODE: count = 2; break;
+        case Screen::WIFI_NETWORK: count = _wifi.hasSavedNetwork() ? 2 : 1; break;
         case Screen::MOUSE_MENU: count = 2; break;
         case Screen::MOUSE_SENSITIVITY: count = UsbHid::SENSITIVITY_LEVELS; break;
         case Screen::KEYBOARD_MENU: count = 2; break;
@@ -43,6 +45,7 @@ void Application::select() {
     else if (isUsbScreen()) selectUsb();
     else if (isIrScreen()) selectIr();
     else if (isStorageScreen()) selectStorage();
+    else if (isWifiScreen()) selectWifi();
     else if (_screen == Screen::SYSTEM_INFO || _screen == Screen::MESSAGE) returnHome();
 }
 
@@ -51,6 +54,7 @@ void Application::back() {
     if (isUsbScreen()) backUsb();
     else if (isIrScreen()) backIr();
     else if (isStorageScreen()) backStorage();
+    else if (isWifiScreen()) backWifi();
     else returnHome();
 }
 
@@ -72,12 +76,14 @@ void Application::openHomeItem() {
             _screen = Screen::KEYBOARD_MENU;
             _selectedItem = 0;
             break;
+        case 6: openWifi(); return;
     }
     render();
 }
 
 void Application::returnHome() {
     if (isIrScreen()) _ir.cancel();
+    if (isWifiScreen()) _wifi.stop();
     _screen = Screen::HOME;
     _selectedItem = 0;
     render();
@@ -87,6 +93,7 @@ void Application::render() {
     if (isUsbScreen()) renderUsb();
     else if (isIrScreen()) renderIr();
     else if (isStorageScreen()) renderStorage();
+    else if (isWifiScreen()) renderWifi();
     else {
         switch (_screen) {
         case Screen::HOME:

@@ -47,6 +47,14 @@ void TFTDisplay::drawListRow(int visibleRow, const String& label, bool selected)
     drawText(String(selected ? "> " : "  ") + label, 12, y + 6, 1, ST77XX_WHITE, bg);
 }
 
+namespace {
+const char* const HOME_ITEMS[] = {"IR", "Trackball", "SD Toolbox", "System Information", "Mouse", "Keyboard", "Wi-Fi Explorer"};
+constexpr int HOME_COUNT = sizeof(HOME_ITEMS) / sizeof(HOME_ITEMS[0]);
+constexpr int HOME_VISIBLE = 6;
+int homeStart(int selection) { return selection >= HOME_VISIBLE ? selection - HOME_VISIBLE + 1 : 0; }
+int homeY(int row) { return 36 + row * 29; }
+}
+
 void TFTDisplay::drawHome(int selectedItem, const String& status) {
     _menuMode = MenuMode::HOME;
     _lastSelected = selectedItem;
@@ -54,12 +62,9 @@ void TFTDisplay::drawHome(int selectedItem, const String& status) {
     _tft.setRotation(DisplayConfig::ROTATION);
     _tft.fillScreen(ST77XX_BLACK);
     drawHeader("ESP IR BLASTER");
-    drawMenuItem(36, "IR", selectedItem == 0);
-    drawMenuItem(66, "Trackball", selectedItem == 1);
-    drawMenuItem(96, "SD Toolbox", selectedItem == 2);
-    drawMenuItem(126, "System Information", selectedItem == 3);
-    drawMenuItem(156, "Mouse", selectedItem == 4);
-    drawMenuItem(180, "Keyboard", selectedItem == 5);
+    const int start = homeStart(selectedItem);
+    for (int row = 0; row < HOME_VISIBLE && start + row < HOME_COUNT; ++row)
+        drawMenuItem(homeY(row), HOME_ITEMS[start + row], start + row == selectedItem);
     drawText(status, 8, 218, 1, ST77XX_GREEN, ST77XX_BLACK);
 }
 
@@ -79,7 +84,7 @@ void TFTDisplay::drawList(const String& title, const std::vector<String>& items,
         drawListRow(row, items[start + row], (start + row) == selectedItem);
     }
     drawText(footer, 8, 204, 1, ST77XX_GREEN, ST77XX_BLACK);
-    drawText("Short: next  Double: open  Hold: back", 8, 222, 1, ST77XX_WHITE, ST77XX_BLACK);
+    drawText("Short: back  Double: open  Hold: home", 8, 222, 1, ST77XX_WHITE, ST77XX_BLACK);
 }
 
 
@@ -87,12 +92,15 @@ void TFTDisplay::updateSelection(int selectedItem) {
     if (selectedItem == _lastSelected) return;
 
     if (_menuMode == MenuMode::HOME) {
-        const char* labels[] = {"IR", "Trackball", "SD Toolbox", "System Information", "Mouse", "Keyboard"};
-        const int rowY[] = {36, 66, 96, 126, 156, 180};
-        if (_lastSelected >= 0 && _lastSelected < 6)
-            drawMenuItem(rowY[_lastSelected], labels[_lastSelected], false);
-        if (selectedItem >= 0 && selectedItem < 6)
-            drawMenuItem(rowY[selectedItem], labels[selectedItem], true);
+        const int start = homeStart(selectedItem);
+        if (homeStart(_lastSelected) != start) {
+            drawHome(selectedItem, _lastHomeStatus);
+            return;
+        }
+        if (_lastSelected >= start && _lastSelected < HOME_COUNT)
+            drawMenuItem(homeY(_lastSelected - start), HOME_ITEMS[_lastSelected], false);
+        if (selectedItem >= start && selectedItem < HOME_COUNT)
+            drawMenuItem(homeY(selectedItem - start), HOME_ITEMS[selectedItem], true);
         _lastSelected = selectedItem;
         return;
     }
