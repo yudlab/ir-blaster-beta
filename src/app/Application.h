@@ -6,6 +6,7 @@
 #include "display/TFTDisplay.h"
 #include "storage/StorageManager.h"
 #include "ir/IRService.h"
+#include "app/components/UsbHid.h"
 
 class Application {
 public:
@@ -26,12 +27,12 @@ private:
     TFTDisplay _display;
     StorageManager _storage;
     IRService _ir;
+    UsbHid _usb;
 
     Screen _screen = Screen::HOME;
     int _selectedItem = 0;
     int _selectedFile = 0;
     int _viewerReturnSelection = 0;
-    uint32_t _lastRefresh = 0;
     bool _buttonStableState = true;
     uint32_t _buttonLastAcceptedChange = 0;
     uint32_t _buttonPressedAt = 0;
@@ -83,8 +84,6 @@ private:
     void pollTrackball();
     void setTrackballLed(int channel, bool on);
     void setTrackballError(bool active);
-    void loadMouseSettings();
-    void saveMouseSettings();
     void loadKeyboardFiles();
     void runKeyboardFile(const String& path);
     std::vector<StorageEntry> _keyboardFiles;
@@ -97,13 +96,26 @@ private:
     uint8_t _whiteBlinkRemaining = 0;
     bool _whiteLedOn = false;
     uint32_t _whiteBlinkNextAt = 0;
-    bool _mouseMode = false;
-    bool _mouseButtonActive = false;
-    uint8_t _mouseSensitivity = 2; // Fast is the default.
-    uint32_t _lastMouseMovementAt = 0;
-    uint32_t _lastMouseFilterAt = 0;
-    float _mouseFilteredVelocityX = 0.0f;
-    float _mouseFilteredVelocityY = 0.0f;
-    float _mouseRemainderX = 0.0f;
-    float _mouseRemainderY = 0.0f;
+    bool _keyboardIgnoreRelease = false;
+    void beginInput();
+    void updateTrackballLed();
+    void confirmSelection();
+    void updateIr();
+    void updateTrackball();
+    void updateButton();
+    void updateSerial();
+    void updateKeyboard();
+    void exitMouseMode();
+    void selectUsb();
+    void backUsb();
+    void renderUsb();
+    void selectIr();
+    void backIr();
+    void renderIr();
+    void selectStorage();
+    void backStorage();
+    void renderStorage();
+    bool isUsbScreen() const;
+    bool isIrScreen() const;
+    bool isStorageScreen() const;
 };
