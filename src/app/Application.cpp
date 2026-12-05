@@ -14,6 +14,7 @@ void Application::begin() {
     if (!_ir.ready()) setTrackballError(true);
     Serial0.println("[IR] Use the on-screen IR menu to save or replay commands.");
     render();
+    armInputAfterStartup();
     Serial0.println("[APP] Initial screen rendered");
 }
 

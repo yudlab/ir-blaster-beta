@@ -30,6 +30,8 @@ namespace DisplayConfig {
 namespace InputConfig {
     constexpr int PIN_BOOT = 0;
     constexpr uint32_t DEBOUNCE_MS = 35;
+    constexpr uint32_t STARTUP_SETTLE_MS = 500;
+    constexpr uint32_t STARTUP_QUIET_MS = 150;
     constexpr uint32_t DOUBLE_PRESS_WINDOW_MS = 1000;
     constexpr uint32_t HOLD_TO_HOME_MS = 800;
 }

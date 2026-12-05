@@ -39,6 +39,16 @@ uint16_t trackballDownEdges = 0;
 uint16_t trackballLeftEdges = 0;
 uint16_t trackballRightEdges = 0;
 
+uint8_t readTrackballLevels() {
+    uint8_t levels = 0;
+    const int pins[] = {TrackballConfig::PIN_UP, TrackballConfig::PIN_DOWN,
+                        TrackballConfig::PIN_LEFT, TrackballConfig::PIN_RIGHT};
+    for (int i = 0; i < 4; ++i) {
+        if (digitalRead(pins[i]) == HIGH) levels |= (1U << i);
+    }
+    return levels;
+}
+
 void countTrackballEdge(uint16_t& edges) {
     if (edges < MAX_TRACKBALL_EDGES) ++edges;
 }
@@ -84,8 +94,35 @@ void Application::beginInput() {
     for (int pin : trackPins) pinMode(pin, INPUT_PULLUP);
     const int ledPins[] = {TrackballConfig::PIN_LED_RED, TrackballConfig::PIN_LED_GREEN, TrackballConfig::PIN_LED_BLUE, TrackballConfig::PIN_LED_WHITE};
     for (int pin : ledPins) { pinMode(pin, OUTPUT); digitalWrite(pin, LOW); }
-    _trackballPrevious = 0x0F;
+    _trackballPrevious = readTrackballLevels();
     Serial0.println("[TRACKBALL] UP=4 DOWN=5 LEFT=6 RIGHT=7; LED R=8 G=9 B=10 W=11; BOOT=SELECT");
+}
+
+void Application::armInputAfterStartup() {
+    // Re-baseline after the display, SD and IR have finished initialising.
+    // Hall outputs may legitimately rest LOW; do not require all pins HIGH.
+    const uint32_t now = millis();
+    _inputStartupAt = now;
+    _trackballQuietSince = now;
+    _buttonQuietSince = now;
+    _trackballArmed = false;
+    _buttonArmed = false;
+    _trackballPrevious = readTrackballLevels();
+    _lastTrackballPoll = now;
+    trackballUpEdges = trackballDownEdges = trackballLeftEdges = trackballRightEdges = 0;
+
+    // Discard button edges collected during hardware initialisation. Only the
+    // interrupt producer changes the head; the loop advances the tail.
+    buttonQueueTail = buttonQueueHead;
+    buttonQueueOverflow = false;
+    _buttonStableState = digitalRead(InputConfig::PIN_BOOT);
+    _buttonLastAcceptedChange = now;
+    _buttonPressedAt = now;
+    _buttonPendingClick = false;
+    _buttonSecondClickCandidate = false;
+    _buttonHoldHandled = false;
+    Serial0.printf("[INPUT] Startup baseline: Hall=0x%X BOOT=%s; navigation settling\n",
+                   unsigned(_trackballPrevious), _buttonStableState ? "HIGH" : "LOW");
 }
 
 void Application::updateTrackballLed() {
@@ -107,6 +144,7 @@ void Application::confirmSelection() {
 
 void Application::updateTrackball() {
     pollTrackball();
+    if (!_trackballArmed) return;
 
     // Drain counters in the same loop that polls the GPIOs.
     const uint16_t upEdges = trackballUpEdges;
@@ -129,11 +167,35 @@ void Application::updateTrackball() {
             moveSelection(trackballMovement);
         }
         if (leftEdges) back();
-        if (rightEdges) select();
+        if (rightEdges) {
+            Serial0.println("[INPUT] Trackball RIGHT -> Select");
+            select();
+        }
     }
 }
 
 void Application::updateButton() {
+    if (!_buttonArmed) {
+        const uint32_t now = millis();
+        const bool level = digitalRead(InputConfig::PIN_BOOT);
+        // Any queued transition restarts the quiet interval, including a
+        // pulse that began and ended between two application iterations.
+        const bool hadEdges = buttonQueueTail != buttonQueueHead || buttonQueueOverflow;
+        buttonQueueTail = buttonQueueHead;
+        buttonQueueOverflow = false;
+        if (hadEdges || level != _buttonStableState || level == LOW)
+            _buttonQuietSince = now;
+        _buttonStableState = level;
+        if (level == HIGH &&
+            now - _inputStartupAt >= InputConfig::STARTUP_SETTLE_MS &&
+            now - _buttonQuietSince >= InputConfig::STARTUP_QUIET_MS) {
+            _buttonArmed = true;
+            _buttonLastAcceptedChange = now;
+            _buttonPressedAt = now;
+            Serial0.println("[INPUT] BOOT button armed");
+        }
+        return;
+    }
     // BOOT is a three-action control:
     // single quick click -> Back (deferred while waiting for a possible double click)
     // two quick clicks within one second -> Select
@@ -188,7 +250,7 @@ void Application::updateButton() {
             } else if (_buttonSecondClickCandidate) {
                 _buttonPendingClick = false;
                 _buttonSecondClickCandidate = false;
-                Serial.println("[BTN] Double click -> Select");
+                Serial0.println("[BTN] Double click -> Select");
                 select();
             } else {
                 _buttonSecondClickCandidate = false;
@@ -229,12 +291,20 @@ void Application::updateButton() {
 }
 
 void Application::pollTrackball() {
-    if (millis() - _lastTrackballPoll < TrackballConfig::POLL_MS) return;
-    _lastTrackballPoll = millis();
-    uint8_t current = 0;
-    const int pins[] = {TrackballConfig::PIN_UP, TrackballConfig::PIN_DOWN,
-                        TrackballConfig::PIN_LEFT, TrackballConfig::PIN_RIGHT};
-    for (int i = 0; i < 4; ++i) if (digitalRead(pins[i]) == HIGH) current |= (1U << i);
+    const uint32_t now = millis();
+    if (now - _lastTrackballPoll < TrackballConfig::POLL_MS) return;
+    _lastTrackballPoll = now;
+    const uint8_t current = readTrackballLevels();
+    if (!_trackballArmed) {
+        if (current != _trackballPrevious) _trackballQuietSince = now;
+        _trackballPrevious = current;
+        if (now - _inputStartupAt >= InputConfig::STARTUP_SETTLE_MS &&
+            now - _trackballQuietSince >= InputConfig::STARTUP_QUIET_MS) {
+            _trackballArmed = true;
+            Serial0.printf("[INPUT] Trackball armed: Hall=0x%X\n", unsigned(current));
+        }
+        return; // Never generate an edge from the initial baseline.
+    }
     const uint8_t falling = static_cast<uint8_t>(_trackballPrevious & ~current);
     // The module's printed labels do not match its mounted physical orientation.
     // Based on observed movement, map raw Hall outputs to on-screen actions:

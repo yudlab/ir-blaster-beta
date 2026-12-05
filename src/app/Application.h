@@ -44,6 +44,11 @@ private:
     int _selectedItem = 0;
     int _selectedFile = 0;
     int _viewerReturnSelection = 0;
+    bool _trackballArmed = false;
+    bool _buttonArmed = false;
+    uint32_t _inputStartupAt = 0;
+    uint32_t _trackballQuietSince = 0;
+    uint32_t _buttonQuietSince = 0;
     bool _buttonStableState = true;
     uint32_t _buttonLastAcceptedChange = 0;
     uint32_t _buttonPressedAt = 0;
@@ -97,6 +102,7 @@ private:
     uint32_t _whiteBlinkNextAt = 0;
     bool _keyboardIgnoreRelease = false;
     void beginInput();
+    void armInputAfterStartup();
     void updateTrackballLed();
     void confirmSelection();
     void updateIr();
