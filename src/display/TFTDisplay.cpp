@@ -48,7 +48,7 @@ void TFTDisplay::drawListRow(int visibleRow, const String& label, bool selected)
 }
 
 namespace {
-const char* const HOME_ITEMS[] = {"IR", "Trackball", "SD Toolbox", "System Information", "Mouse", "Keyboard", "Wi-Fi Explorer"};
+const char* const HOME_ITEMS[] = {"IR", "Trackball", "SD Toolbox", "System Information", "Mouse", "Keyboard", "Wi-Fi Explorer", "Bluetooth"};
 constexpr int HOME_COUNT = sizeof(HOME_ITEMS) / sizeof(HOME_ITEMS[0]);
 constexpr int HOME_VISIBLE = 6;
 int homeStart(int selection) { return selection >= HOME_VISIBLE ? selection - HOME_VISIBLE + 1 : 0; }

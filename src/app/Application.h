@@ -8,6 +8,7 @@
 #include "ir/IRService.h"
 #include "app/components/UsbHid.h"
 #include "wifi/WifiExplorer.h"
+#include "bluetooth/BluetoothService.h"
 
 class Application {
 public:
@@ -21,7 +22,8 @@ private:
     enum class Screen {
         HOME, MOUSE_MENU, MOUSE_MODE, MOUSE_SENSITIVITY, KEYBOARD_MENU, KEYBOARD_FILES, IR_MENU, IR_CAPTURE, IR_MULTI_NEXT, IR_REPLAY_LIST, IR_REPLAY_WAIT, IR_RESULT,
         SD_TOOLBOX, SD_BROWSER, SD_INFO, SD_RESULT,
-        SD_FORMAT_CONFIRM, SD_DELETE_CONFIRM, IMAGE_VIEWER, WIFI_MODE, WIFI_NETWORK, WIFI_SESSION, SYSTEM_INFO, MESSAGE
+        SD_FORMAT_CONFIRM, SD_DELETE_CONFIRM, IMAGE_VIEWER, WIFI_MODE, WIFI_NETWORK, WIFI_SESSION, BLE_MENU, BLE_PROGRESS, BLE_DEVICES, BLE_CONNECTED,
+        BLE_SERVICES, BLE_CHARACTERISTICS, BLE_ACTION, BLE_HEX, BLE_CONFIRM, BLE_MESSAGE, SYSTEM_INFO, MESSAGE
     };
 
     TFTDisplay _display;
@@ -30,8 +32,15 @@ private:
     UsbHid _usb;
     WifiExplorer _wifi{_storage};
     WifiExplorer::State _lastWifiState = WifiExplorer::State::Off;
+    BluetoothService _ble;
+    BluetoothService::State _lastBleState = BluetoothService::State::Off;
 
     Screen _screen = Screen::HOME;
+    Screen _bleReturn = Screen::BLE_MENU;
+    size_t _bleService = 0, _bleCharacteristic = 0;
+    String _bleMessage;
+    std::vector<uint8_t> _bleBytes;
+    int _bleNibble = -1;
     int _selectedItem = 0;
     int _selectedFile = 0;
     int _viewerReturnSelection = 0;
@@ -96,6 +105,16 @@ private:
     void updateSerial();
     void updateKeyboard();
     void updateWifi();
+    void updateBluetooth();
+    void openBluetooth();
+    void scanBluetooth();
+    void selectBluetooth();
+    void backBluetooth();
+    void renderBluetooth();
+    bool isBluetoothScreen() const;
+    int bluetoothItemCount();
+    std::vector<String> bluetoothItems();
+    void bleShowMessage(const String& text, Screen backTo);
     void openWifi();
     void selectWifi();
     void backWifi();

@@ -25,4 +25,5 @@ void Application::update() {
     updateSerial();
     updateKeyboard();
     updateWifi();
+    updateBluetooth();
 }

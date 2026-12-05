@@ -12,3 +12,5 @@
 To add a screen to an existing feature, keep its enum in that feature's contiguous range and update its select/back/render handlers and selection count. To add a new feature, register a screen group in Navigation and call its update from Application if needed. Do not add blocking loops to Application.
 
 Regression checklist: boot with/without SX1509; camera-independent SD mount and file browser paging; single IR capture/replay, ordered sequence capture/replay and cancellation; mouse movement, sensitivity persistence, click and long hold; keyboard TXT/KBD, DELAY cancellation, key release, return to menus; serial commands and LED confirmation. Verify on hardware before merging.
+
+- Bluetooth: `bluetooth/BluetoothService` owns BLE scan, connection and GATT discovery; `GattRegistry` maps standard UUIDs and decodes values; `views/BluetoothViews.cpp` owns device and characteristic navigation. Radio initialized only when scanning and stopped on exit.
