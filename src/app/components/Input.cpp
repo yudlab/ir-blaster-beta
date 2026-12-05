@@ -5,17 +5,7 @@
 #include <Wire.h>
 
 namespace {
-constexpr uint8_t SX1509_REG_DIR_B = 0x0E;
-constexpr uint8_t SX1509_REG_DIR_A = 0x0F;
-constexpr uint8_t SX1509_REG_PULLUP_A = 0x07;
 constexpr uint8_t SX1509_REG_DATA_A = 0x11;
-
-bool sx1509WriteRegister(uint8_t address, uint8_t reg, uint8_t value) {
-    Wire.beginTransmission(address);
-    Wire.write(reg);
-    Wire.write(value);
-    return Wire.endTransmission() == 0;
-}
 
 bool sx1509ReadRegister(uint8_t address, uint8_t reg, uint8_t& value) {
     Wire.beginTransmission(address);
@@ -30,14 +20,6 @@ bool sx1509Responds(uint8_t address) {
     uint8_t value = 0;
     return sx1509ReadRegister(address, SX1509_REG_DATA_A, value);
 }
-
-bool sx1509ConfigureTrackball(uint8_t address) {
-    // Configure the first four pins as inputs; enable internal pull-ups on
-    // IO0/IO1 (UP/DOWN). The trackball module may also have onboard pull-ups.
-    return sx1509WriteRegister(address, SX1509_REG_DIR_A, 0xFF) &&
-           sx1509WriteRegister(address, SX1509_REG_DIR_B, 0xFF) &&
-           sx1509WriteRegister(address, SX1509_REG_PULLUP_A, 0x0F);
-}
 }
 
 namespace {
@@ -49,12 +31,17 @@ volatile bool buttonQueueStates[BUTTON_QUEUE_SIZE] = {};
 volatile bool buttonQueueOverflow = false;
 
 // Hall-effect trackball outputs pulse LOW as the ball rotates.
-// The SX1509 port is sampled frequently and falling transitions are queued.
-portMUX_TYPE trackballMux = portMUX_INITIALIZER_UNLOCKED;
-volatile uint16_t trackballUpEdges = 0;
-volatile uint16_t trackballDownEdges = 0;
-volatile uint16_t trackballLeftEdges = 0;
-volatile uint16_t trackballRightEdges = 0;
+// Direction inputs are polled and drained exclusively by the application loop.
+// Only the BOOT button queue is shared with an ISR.
+constexpr uint16_t MAX_TRACKBALL_EDGES = 1000;
+uint16_t trackballUpEdges = 0;
+uint16_t trackballDownEdges = 0;
+uint16_t trackballLeftEdges = 0;
+uint16_t trackballRightEdges = 0;
+
+void countTrackballEdge(uint16_t& edges) {
+    if (edges < MAX_TRACKBALL_EDGES) ++edges;
+}
 
 void IRAM_ATTR onBootButtonEdge() {
     const uint8_t head = buttonQueueHead;
@@ -79,8 +66,8 @@ void Application::beginInput() {
     buttonQueueOverflow = false;
     attachInterrupt(digitalPinToInterrupt(InputConfig::PIN_BOOT), onBootButtonEdge, CHANGE);
 
-    // Probe the shared I2C bus at boot. GPIO1/2 are reserved for IR RMT, so
-    // trackball direction is available only when SX1509 #1 is connected.
+    // Probe the shared I2C bus for future expansion. The current trackball
+    // uses dedicated GPIOs; GPIO1/2 remain reserved for IR RMT.
     Wire.begin(I2CConfig::PIN_SDA, I2CConfig::PIN_SCL);
     Wire.setClock(I2CConfig::CLOCK_HZ);
     _sx1509PrimaryReady = sx1509Responds(I2CConfig::SX1509_PRIMARY_ADDRESS);
@@ -121,19 +108,15 @@ void Application::confirmSelection() {
 void Application::updateTrackball() {
     pollTrackball();
 
-    // Drain trackball pulse counters outside the ISR. UP moves the selection
-    // one item backwards; DOWN moves it one item forwards.
-    uint16_t upEdges = 0, downEdges = 0, leftEdges = 0, rightEdges = 0;
-    portENTER_CRITICAL(&trackballMux);
-    upEdges = trackballUpEdges;
-    downEdges = trackballDownEdges;
-    leftEdges = trackballLeftEdges;
-    rightEdges = trackballRightEdges;
+    // Drain counters in the same loop that polls the GPIOs.
+    const uint16_t upEdges = trackballUpEdges;
+    const uint16_t downEdges = trackballDownEdges;
+    const uint16_t leftEdges = trackballLeftEdges;
+    const uint16_t rightEdges = trackballRightEdges;
     trackballUpEdges = 0;
     trackballDownEdges = 0;
     trackballLeftEdges = 0;
     trackballRightEdges = 0;
-    portEXIT_CRITICAL(&trackballMux);
 
     if (_usb.keyboardActive()) return;
     if (_usb.mouseMode()) {
@@ -259,10 +242,10 @@ void Application::pollTrackball() {
     // physical DOWN (raw RIGHT sensor) -> Next item;
     // physical LEFT (raw DOWN sensor) -> Back;
     // physical RIGHT (raw UP sensor) -> Select.
-    if (falling & (1U << 0)) { portENTER_CRITICAL(&trackballMux); if (trackballRightEdges < 1000) ++trackballRightEdges; portEXIT_CRITICAL(&trackballMux); }
-    if (falling & (1U << 1)) { portENTER_CRITICAL(&trackballMux); if (trackballLeftEdges < 1000) ++trackballLeftEdges; portEXIT_CRITICAL(&trackballMux); }
-    if (falling & (1U << 2)) { portENTER_CRITICAL(&trackballMux); if (trackballUpEdges < 1000) ++trackballUpEdges; portEXIT_CRITICAL(&trackballMux); }
-    if (falling & (1U << 3)) { portENTER_CRITICAL(&trackballMux); if (trackballDownEdges < 1000) ++trackballDownEdges; portEXIT_CRITICAL(&trackballMux); }
+    if (falling & (1U << 0)) countTrackballEdge(trackballRightEdges);
+    if (falling & (1U << 1)) countTrackballEdge(trackballLeftEdges);
+    if (falling & (1U << 2)) countTrackballEdge(trackballUpEdges);
+    if (falling & (1U << 3)) countTrackballEdge(trackballDownEdges);
     _trackballPrevious = current;
 }
 

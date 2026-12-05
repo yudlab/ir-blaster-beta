@@ -149,7 +149,7 @@ bool TFTDisplay::drawJpegFromFS(fs::FS& filesystem, const String& path) {
 
     _tft.fillRect(0, 220, _tft.width(), 20, ST77XX_BLACK);
     _tft.setTextWrap(false);
-    drawText("Hold BOOT: back", 4, 226, 1, ST77XX_GREEN, ST77XX_BLACK);
+    drawText("BOOT: short back, hold home", 4, 226, 1, ST77XX_GREEN, ST77XX_BLACK);
     _tft.setTextWrap(true);
     return true;
 }
@@ -159,7 +159,7 @@ void TFTDisplay::drawMessage(const String& title, const String& message) {
     _tft.fillScreen(ST77XX_BLACK);
     drawHeader(title);
     drawText(message, 12, 65, 1, ST77XX_YELLOW, ST77XX_BLACK);
-    drawText("Long press to continue", 12, 222, 1, ST77XX_GREEN, ST77XX_BLACK);
+    drawText("BOOT: short back, hold home", 12, 222, 1, ST77XX_GREEN, ST77XX_BLACK);
 }
 
 void TFTDisplay::drawSystemInfo() {
@@ -172,5 +172,5 @@ void TFTDisplay::drawSystemInfo() {
     drawText(String("PSRAM: ") + (psramFound() ? "Available" : "Not found"), 8, 120, 1, ST77XX_WHITE, ST77XX_BLACK);
     drawText("SD: SDMMC 1-bit", 8, 144, 1, ST77XX_WHITE, ST77XX_BLACK);
     drawText("IR: raw command capture and replay", 8, 174, 1, ST77XX_YELLOW, ST77XX_BLACK);
-    drawText("Long press to return", 8, 222, 1, ST77XX_GREEN, ST77XX_BLACK);
+    drawText("BOOT: short back, hold home", 8, 222, 1, ST77XX_GREEN, ST77XX_BLACK);
 }

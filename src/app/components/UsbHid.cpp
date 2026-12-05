@@ -184,34 +184,63 @@ bool UsbHid::updateKeyboard() {
         _charactersTyped += line.length() + 1;
         return false;
     }
-    line.trim(); String upper=line; upper.toUpperCase();
+    line.trim();
+    String upper = line;
+    upper.toUpperCase();
     if (!line.length() || line.startsWith("#")) return false;
-    if(upper.startsWith("TYPE ")) { String value=line.substring(5); UsbKeyboard.print(value); _charactersTyped +=value.length(); }
-    else if(upper=="ENTER") UsbKeyboard.write(KEY_RETURN);
-    else if(upper=="TAB") UsbKeyboard.write(KEY_TAB);
-    else if(upper=="SPACE") UsbKeyboard.write(' ');
-    else if(upper=="BACKSPACE") UsbKeyboard.write(KEY_BACKSPACE);
-    else if(upper=="ESC") UsbKeyboard.write(KEY_ESC);
-    else if (upper.startsWith("DELAY ")) {
+
+    if (upper.startsWith("TYPE ")) {
+        const String value = line.substring(5);
+        UsbKeyboard.print(value);
+        _charactersTyped += value.length();
+    } else if (upper == "ENTER") {
+        UsbKeyboard.write(KEY_RETURN);
+    } else if (upper == "TAB") {
+        UsbKeyboard.write(KEY_TAB);
+    } else if (upper == "SPACE") {
+        UsbKeyboard.write(' ');
+    } else if (upper == "BACKSPACE") {
+        UsbKeyboard.write(KEY_BACKSPACE);
+    } else if (upper == "ESC") {
+        UsbKeyboard.write(KEY_ESC);
+    } else if (upper.startsWith("DELAY ")) {
         const long requested = upper.substring(6).toInt();
         _keyboardReadyAt = millis() + static_cast<uint32_t>(constrain(requested, 0L, 10000L)) + 8;
         return false;
-    }
-    else if(upper.startsWith("HOTKEY ")) {
-        String combo=upper.substring(7); bool ctrl=false,alt=false,shift=false,gui=false;
-        while(combo.length()) {
-            int plus=combo.indexOf('+'); String token=plus<0?combo:combo.substring(0,plus); token.trim();
-            if(token=="CTRL"||token=="CONTROL") ctrl=true;
-            else if(token=="ALT") alt=true; else if(token=="SHIFT") shift=true; else if(token=="GUI"||token=="WIN") gui=true;
-            else {
-                uint8_t key=token.length()==1?static_cast<uint8_t>(token[0]):0;
-                if(token=="ENTER") key=KEY_RETURN; else if(token=="TAB") key=KEY_TAB;
-                else if(token=="ESC") key=KEY_ESC; else if(token=="DELETE") key=KEY_DELETE;
-                if(ctrl) UsbKeyboard.press(KEY_LEFT_CTRL); if(alt) UsbKeyboard.press(KEY_LEFT_ALT);
-                if(shift) UsbKeyboard.press(KEY_LEFT_SHIFT); if(gui) UsbKeyboard.press(KEY_LEFT_GUI);
-                if(key) UsbKeyboard.press(key); delay(40); UsbKeyboard.releaseAll();
+    } else if (upper.startsWith("HOTKEY ")) {
+        String combo = upper.substring(7);
+        bool ctrl = false, alt = false, shift = false, gui = false;
+        while (combo.length()) {
+            const int plus = combo.indexOf('+');
+            String token = plus < 0 ? combo : combo.substring(0, plus);
+            token.trim();
+
+            if (token == "CTRL" || token == "CONTROL") {
+                ctrl = true;
+            } else if (token == "ALT") {
+                alt = true;
+            } else if (token == "SHIFT") {
+                shift = true;
+            } else if (token == "GUI" || token == "WIN") {
+                gui = true;
+            } else {
+                uint8_t key = token.length() == 1 ? static_cast<uint8_t>(token[0]) : 0;
+                if (token == "ENTER") key = KEY_RETURN;
+                else if (token == "TAB") key = KEY_TAB;
+                else if (token == "ESC") key = KEY_ESC;
+                else if (token == "DELETE") key = KEY_DELETE;
+
+                if (ctrl) UsbKeyboard.press(KEY_LEFT_CTRL);
+                if (alt) UsbKeyboard.press(KEY_LEFT_ALT);
+                if (shift) UsbKeyboard.press(KEY_LEFT_SHIFT);
+                if (gui) UsbKeyboard.press(KEY_LEFT_GUI);
+                if (key) UsbKeyboard.press(key);
+                delay(40);
+                UsbKeyboard.releaseAll();
             }
-            if(plus<0) break; combo=combo.substring(plus+1);
+
+            if (plus < 0) break;
+            combo = combo.substring(plus + 1);
         }
     }
     _keyboardReadyAt = millis() + 8;
