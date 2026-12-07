@@ -1,0 +1,1 @@
+QR decoder from https://github.com/alvarowolfx/ESP32QRCodeReader/tree/master/src/quirc (Daniel Beer, ISC license). ESP32 PSRAM allocation fork, without its camera wrapper. Local change: clear freed pointers on failed resize. See LICENSE.

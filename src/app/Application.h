@@ -9,6 +9,8 @@
 #include "app/components/UsbHid.h"
 #include "app/components/HorizontalNavigation.h"
 #include "config.h"
+#include "camera/CameraService.h"
+#include "app/components/Sx1509Trackball.h"
 #include "wifi/WifiExplorer.h"
 #include "bluetooth/BluetoothService.h"
 
@@ -25,10 +27,20 @@ private:
         HOME, MOUSE_MENU, MOUSE_MODE, MOUSE_SENSITIVITY, KEYBOARD_MENU, KEYBOARD_FILES, IR_MENU, IR_CAPTURE, IR_MULTI_NEXT, IR_REPLAY_LIST, IR_REPLAY_WAIT, IR_RESULT,
         SD_TOOLBOX, SD_BROWSER, SD_INFO, SD_RESULT,
         SD_FORMAT_CONFIRM, SD_DELETE_CONFIRM, IMAGE_VIEWER, WIFI_MODE, WIFI_NETWORK, WIFI_SESSION, BLE_MENU, BLE_PROGRESS, BLE_DEVICES, BLE_CONNECTED,
-        BLE_SERVICES, BLE_CHARACTERISTICS, BLE_ACTION, BLE_HEX, BLE_CONFIRM, BLE_MESSAGE, SYSTEM_INFO, MESSAGE
+        BLE_SERVICES, BLE_CHARACTERISTICS, BLE_ACTION, BLE_HEX, BLE_CONFIRM, BLE_MESSAGE, SYSTEM_INFO, MESSAGE, CAMERA_MENU, CAMERA_PHOTO, CAMERA_QR, CAMERA_RESULT
     };
 
     TFTDisplay _display;
+    CameraService _camera;
+    Sx1509Trackball _trackball;
+    String _cameraResult;
+    bool _cameraHasQr = false;
+    uint32_t _lastCameraFrame = 0;
+    void updateCamera();
+    void selectCamera();
+    void renderCamera();
+    bool isCameraScreen() const;
+    void backCamera();
     StorageManager _storage;
     IRService _ir;
     UsbHid _usb;
@@ -97,8 +109,12 @@ private:
     void runKeyboardFile(const String& path);
     std::vector<StorageEntry> _keyboardFiles;
 
-    bool _sx1509PrimaryReady = false;
-    bool _sx1509SecondaryReady = false;
+    bool _trackballButtonHigh = true;
+    bool _bootRawHigh = true;
+    bool _trackballButtonRaw = true;
+    uint32_t _trackballButtonChangedAt = 0;
+    bool combinedButtonHigh() const { return _bootRawHigh && _trackballButtonHigh; }
+    bool sampleTrackball(uint8_t& levels, uint32_t now);
     uint8_t _trackballPrevious = 0x0F;
     uint32_t _lastTrackballPoll = 0;
     bool _trackballError = false;

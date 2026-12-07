@@ -22,7 +22,7 @@ public:
 
     void startKeyboard(File file, const String& path);
     // Returns true once, when a keyboard job finishes or is cancelled.
-    bool updateKeyboard();
+    bool updateKeyboard(bool buttonPressed);
     bool keyboardActive() const { return _keyboardRunning; }
     const String& keyboardPath() const { return _keyboardPath; }
     uint32_t charactersTyped() const { return _charactersTyped; }

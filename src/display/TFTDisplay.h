@@ -19,6 +19,8 @@ public:
     void drawList(const String& title, const std::vector<String>& items,
                   int selectedItem, const String& footer);
     void updateSelection(int selectedItem);
+    bool drawCameraJpeg(const uint8_t* jpeg, size_t len);
+    void drawCameraGray(const uint8_t* pixels, int width, int height);
     bool drawJpegFromFS(fs::FS& filesystem, const String& path);
 
 private:

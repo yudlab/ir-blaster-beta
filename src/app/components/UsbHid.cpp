@@ -159,11 +159,11 @@ bool UsbHid::finishKeyboard(bool cancelled) {
     return true;
 }
 
-bool UsbHid::updateKeyboard() {
+bool UsbHid::updateKeyboard(bool buttonPressed) {
     if (!_keyboardRunning) return false;
     const uint32_t now = millis();
     // Check cancellation even during a scripted delay.
-    if (digitalRead(InputConfig::PIN_BOOT) == LOW) {
+    if (buttonPressed) {
         if (!_stopPressed) {
             _stopPressed = true;
             _stopPressedAt = now;

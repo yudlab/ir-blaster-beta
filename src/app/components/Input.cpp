@@ -5,24 +5,6 @@
 #include <Wire.h>
 
 namespace {
-constexpr uint8_t SX1509_REG_DATA_A = 0x11;
-
-bool sx1509ReadRegister(uint8_t address, uint8_t reg, uint8_t& value) {
-    Wire.beginTransmission(address);
-    Wire.write(reg);
-    if (Wire.endTransmission(false) != 0) return false;
-    if (Wire.requestFrom(static_cast<int>(address), 1) != 1) return false;
-    value = Wire.read();
-    return true;
-}
-
-bool sx1509Responds(uint8_t address) {
-    uint8_t value = 0;
-    return sx1509ReadRegister(address, SX1509_REG_DATA_A, value);
-}
-}
-
-namespace {
 constexpr uint8_t BUTTON_QUEUE_SIZE = 16;
 volatile uint8_t buttonQueueHead = 0;
 volatile uint8_t buttonQueueTail = 0;
@@ -38,16 +20,6 @@ uint16_t trackballUpEdges = 0;
 uint16_t trackballDownEdges = 0;
 uint16_t trackballLeftEdges = 0;
 uint16_t trackballRightEdges = 0;
-
-uint8_t readTrackballLevels() {
-    uint8_t levels = 0;
-    const int pins[] = {TrackballConfig::PIN_UP, TrackballConfig::PIN_DOWN,
-                        TrackballConfig::PIN_LEFT, TrackballConfig::PIN_RIGHT};
-    for (int i = 0; i < 4; ++i) {
-        if (digitalRead(pins[i]) == HIGH) levels |= (1U << i);
-    }
-    return levels;
-}
 
 void countTrackballEdge(uint16_t& edges) {
     if (edges < MAX_TRACKBALL_EDGES) ++edges;
@@ -76,26 +48,15 @@ void Application::beginInput() {
     buttonQueueOverflow = false;
     attachInterrupt(digitalPinToInterrupt(InputConfig::PIN_BOOT), onBootButtonEdge, CHANGE);
 
-    // Probe the shared I2C bus for future expansion. The current trackball
-    // uses dedicated GPIOs; GPIO1/2 remain reserved for IR RMT.
     Wire.begin(I2CConfig::PIN_SDA, I2CConfig::PIN_SCL);
     Wire.setClock(I2CConfig::CLOCK_HZ);
-    _sx1509PrimaryReady = sx1509Responds(I2CConfig::SX1509_PRIMARY_ADDRESS);
-    _sx1509SecondaryReady = sx1509Responds(I2CConfig::SX1509_SECONDARY_ADDRESS);
-    if (_sx1509PrimaryReady) Serial0.println("[SX1509] Primary detected at 0x3E (reserved for future expansion).");
-    if (_sx1509SecondaryReady)
-        Serial0.println("[SX1509] Secondary detected at 0x3F");
-
-    trackballUpEdges = 0;
-    trackballDownEdges = 0;
-    trackballLeftEdges = 0;
-    trackballRightEdges = 0;
-    const int trackPins[] = {TrackballConfig::PIN_UP, TrackballConfig::PIN_DOWN, TrackballConfig::PIN_LEFT, TrackballConfig::PIN_RIGHT};
-    for (int pin : trackPins) pinMode(pin, INPUT_PULLUP);
-    const int ledPins[] = {TrackballConfig::PIN_LED_RED, TrackballConfig::PIN_LED_GREEN, TrackballConfig::PIN_LED_BLUE, TrackballConfig::PIN_LED_WHITE};
-    for (int pin : ledPins) { pinMode(pin, OUTPUT); digitalWrite(pin, LOW); }
-    _trackballPrevious = readTrackballLevels();
-    Serial0.println("[TRACKBALL] UP=4 DOWN=5 LEFT=6 RIGHT=7; LED R=8 G=9 B=10 W=11; BOOT=SELECT");
+    Wire.setTimeOut(TrackballConfig::I2C_TIMEOUT_MS);
+    _bootRawHigh = digitalRead(InputConfig::PIN_BOOT) != LOW;
+    _trackball.begin();
+    trackballUpEdges = trackballDownEdges = trackballLeftEdges = trackballRightEdges = 0;
+    sampleTrackball(_trackballPrevious, millis());
+    _buttonStableState = combinedButtonHigh();
+    Serial0.println("[TRACKBALL] SX1509 IO0-4: U/D/L/R/BTN; IO8-11: R/G/B/W");
 }
 
 void Application::armInputAfterStartup() {
@@ -108,7 +69,7 @@ void Application::armInputAfterStartup() {
     _trackballArmed = false;
     _buttonArmed = false;
     _horizontalNav.reset();
-    _trackballPrevious = readTrackballLevels();
+    sampleTrackball(_trackballPrevious, now);
     _lastTrackballPoll = now;
     trackballUpEdges = trackballDownEdges = trackballLeftEdges = trackballRightEdges = 0;
 
@@ -116,7 +77,8 @@ void Application::armInputAfterStartup() {
     // interrupt producer changes the head; the loop advances the tail.
     buttonQueueTail = buttonQueueHead;
     buttonQueueOverflow = false;
-    _buttonStableState = digitalRead(InputConfig::PIN_BOOT);
+    _bootRawHigh = digitalRead(InputConfig::PIN_BOOT) != LOW;
+    _buttonStableState = combinedButtonHigh();
     _buttonLastAcceptedChange = now;
     _buttonPressedAt = now;
     _buttonPendingClick = false;
@@ -186,7 +148,8 @@ void Application::updateTrackball() {
 void Application::updateButton() {
     if (!_buttonArmed) {
         const uint32_t now = millis();
-        const bool level = digitalRead(InputConfig::PIN_BOOT);
+        _bootRawHigh = digitalRead(InputConfig::PIN_BOOT) != LOW;
+        const bool level = combinedButtonHigh();
         // Any queued transition restarts the quiet interval, including a
         // pulse that began and ended between two application iterations.
         const bool hadEdges = buttonQueueTail != buttonQueueHead || buttonQueueOverflow;
@@ -209,11 +172,19 @@ void Application::updateButton() {
     // single quick click -> Back (deferred while waiting for a possible double click)
     // two quick clicks within one second -> Select
     // hold -> return directly to the Home menu.
-    while (buttonQueueTail != buttonQueueHead) {
-        const uint8_t tail = buttonQueueTail;
-        const uint32_t eventTime = buttonQueueTimes[tail];
-        const bool reading = buttonQueueStates[tail];
-        buttonQueueTail = static_cast<uint8_t>((tail + 1) % BUTTON_QUEUE_SIZE);
+    bool sampledExpander = false;
+    while (buttonQueueTail != buttonQueueHead || !sampledExpander) {
+        uint32_t eventTime;
+        if (buttonQueueTail != buttonQueueHead) {
+            const uint8_t tail = buttonQueueTail;
+            eventTime = buttonQueueTimes[tail];
+            _bootRawHigh = buttonQueueStates[tail];
+            buttonQueueTail = static_cast<uint8_t>((tail + 1) % BUTTON_QUEUE_SIZE);
+        } else {
+            sampledExpander = true;
+            eventTime = millis();
+        }
+        const bool reading = combinedButtonHigh();
 
         if (reading == _buttonStableState ||
             (eventTime - _buttonLastAcceptedChange) < InputConfig::DEBOUNCE_MS) {
@@ -303,7 +274,14 @@ void Application::pollTrackball() {
     const uint32_t now = millis();
     if (now - _lastTrackballPoll < TrackballConfig::POLL_MS) return;
     _lastTrackballPoll = now;
-    const uint8_t current = readTrackballLevels();
+    uint8_t current = 0;
+    if (!sampleTrackball(current, now)) {
+        _trackballArmed = false;
+        _trackballQuietSince = now;
+        _horizontalNav.reset();
+        trackballUpEdges = trackballDownEdges = trackballLeftEdges = trackballRightEdges = 0;
+        return;
+    }
     if (!_trackballArmed) {
         if (current != _trackballPrevious) _trackballQuietSince = now;
         _trackballPrevious = current;
@@ -314,7 +292,9 @@ void Application::pollTrackball() {
         }
         return; // Never generate an edge from the initial baseline.
     }
-    const uint8_t falling = static_cast<uint8_t>(_trackballPrevious & ~current);
+    const uint8_t falling = TrackballConfig::INPUT_ACTIVE_LOW
+        ? static_cast<uint8_t>(_trackballPrevious & ~current)
+        : static_cast<uint8_t>(~_trackballPrevious & current);
     // The module's printed labels do not match its mounted physical orientation.
     // Based on observed movement, map raw Hall outputs to on-screen actions:
     // physical UP (raw LEFT sensor) -> Previous item;
@@ -328,11 +308,29 @@ void Application::pollTrackball() {
     _trackballPrevious = current;
 }
 
+bool Application::sampleTrackball(uint8_t& levels, uint32_t now) {
+    bool buttonHigh = true;
+    if (!_trackball.sample(levels, buttonHigh, now)) {
+        if (!_trackballButtonHigh && _bootRawHigh) {
+            if (_usb.mouseButtonActive()) _usb.mouseButton(true, now);
+            _buttonArmed = false;
+            _buttonQuietSince = now;
+            _buttonPendingClick = _buttonHoldHandled = _buttonSecondClickCandidate = false;
+        }
+        _trackballButtonHigh = _trackballButtonRaw = true;
+        _trackballButtonChangedAt = now;
+        return false;
+    }
+    if (buttonHigh != _trackballButtonRaw) {
+        _trackballButtonRaw = buttonHigh;
+        _trackballButtonChangedAt = now;
+    }
+    if (now - _trackballButtonChangedAt >= InputConfig::DEBOUNCE_MS)
+        _trackballButtonHigh = _trackballButtonRaw;
+    return true;
+}
 void Application::setTrackballLed(int channel, bool on) {
-    const int pins[] = {TrackballConfig::PIN_LED_RED, TrackballConfig::PIN_LED_GREEN,
-                        TrackballConfig::PIN_LED_BLUE, TrackballConfig::PIN_LED_WHITE};
-    if (channel < 0 || channel > 3) return;
-    digitalWrite(pins[channel], on == TrackballConfig::LED_ACTIVE_HIGH ? HIGH : LOW);
+    _trackball.setLed(channel, on);
 }
 
 void Application::setTrackballError(bool active) {

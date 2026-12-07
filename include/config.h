@@ -3,7 +3,7 @@
 #include <Arduino.h>
 
 // Target: GOOUUU ESP32-S3-CAM N16R8.
-// Camera is disabled. SD, PSRAM and onboard LED pins remain reserved.
+// Camera, SD, PSRAM and onboard LED pins remain reserved.
 
 namespace BoardConfig {
     constexpr char NAME[] = "GOOUUU ESP32-S3-CAM N16R8";
@@ -36,8 +36,7 @@ namespace InputConfig {
     constexpr uint32_t HOLD_TO_HOME_MS = 800;
 }
 
-// I2C bus reserved for automatic SX1509 detection.
-// GPIO14/21 are kept separate from the temporary direct trackball wiring.
+// SX1509 I2C bus; separate from camera SCCB.
 namespace I2CConfig {
     constexpr int PIN_SDA = 14;
     constexpr int PIN_SCL = 21;
@@ -54,13 +53,16 @@ namespace IRConfig {
     constexpr uint32_t DEFAULT_CARRIER_HZ = 38000;
 }
 
-// BlackBerry Hall-effect trackball. Camera is removed; all eight signals use freed GPIOs.
-// Direction outputs are active-low Hall pulses. Each LED channel has its own GPIO.
+// BlackBerry trackball: pin numbers refer to SX1509 I/O, not ESP GPIO.
 namespace TrackballConfig {
-    constexpr int PIN_UP = 4;
-    constexpr int PIN_DOWN = 5;
-    constexpr int PIN_LEFT = 6;
-    constexpr int PIN_RIGHT = 7;
+    constexpr uint8_t ADDRESS = I2CConfig::SX1509_PRIMARY_ADDRESS;
+    constexpr int PIN_UP = 0;
+    constexpr int PIN_DOWN = 1;
+    constexpr int PIN_LEFT = 2;
+    constexpr int PIN_RIGHT = 3;
+    constexpr int PIN_BUTTON = 4;
+    constexpr uint32_t RETRY_MS = 2000;
+    constexpr uint16_t I2C_TIMEOUT_MS = 10;
     constexpr int PIN_LED_RED = 8;
     constexpr int PIN_LED_GREEN = 9;
     constexpr int PIN_LED_BLUE = 10;
@@ -83,7 +85,14 @@ namespace SDConfig {
     constexpr char MOUNT_POINT[] = "/sdcard";
 }
 
+namespace CameraConfig {
+    constexpr int PIN_SIOD = 4, PIN_SIOC = 5, PIN_VSYNC = 6, PIN_HREF = 7;
+    constexpr int PIN_Y2 = 11, PIN_Y3 = 9, PIN_Y4 = 8, PIN_Y5 = 10;
+    constexpr int PIN_Y6 = 12, PIN_Y7 = 18, PIN_Y8 = 17, PIN_Y9 = 16;
+    constexpr int PIN_PCLK = 13, PIN_XCLK = 15, PIN_PWDN = -1, PIN_RESET = -1;
+}
 namespace ReservedPins {
+    constexpr int CAMERA[] = {4,5,6,7,8,9,10,11,12,13,15,16,17,18};
     constexpr int SD_CARD[] = {38, 39, 40};
     constexpr int RGB_LED = 48;
     // GPIO26-37 are connected to flash/PSRAM resources on N16R8 modules.

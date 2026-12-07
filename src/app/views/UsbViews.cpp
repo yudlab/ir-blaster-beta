@@ -137,15 +137,15 @@ void Application::runKeyboardFile(const String& path) {
     String lower = path;
     lower.toLowerCase();
     _messageTitle = lower.endsWith(".kbd") ? "RUNNING KEYBOARD" : "TYPING TEXT";
-    _messageBody = "Sending to USB host...\nPress BOOT to stop.";
+    _messageBody = "Sending to USB host...\nPress BOOT or trackball to stop.";
     _screen = Screen::MESSAGE;
     _usb.startKeyboard(file, path);
     render();
 }
 
 void Application::updateKeyboard() {
-    if (!_usb.updateKeyboard()) return;
-    _keyboardIgnoreRelease = digitalRead(InputConfig::PIN_BOOT) == LOW;
+    if (!_usb.updateKeyboard(!combinedButtonHigh())) return;
+    _keyboardIgnoreRelease = !combinedButtonHigh();
     _buttonPendingClick = false;
     _buttonSecondClickCandidate = false;
     _buttonHoldHandled = false;

@@ -3,7 +3,7 @@
 `src/app/Application.cpp` is the composition root: boot hardware in the existing order, then call each cooperative update once per Arduino loop. No new FreeRTOS task, core affinity or hardware configuration is introduced.
 
 - `components/UsbHid`: owns USB HID interfaces, mouse filtering/sensitivity and the keyboard file job. Startup and DELAY commands use deadlines; the BOOT button cancels a job even during a delay. SD line reads, USB reports and existing HOTKEY dwell can still block briefly.
-- `components/Input.cpp`: BOOT interrupt queue, button gestures, trackball sampling, expansion-board probes and LED confirmation.
+- `components/Input.cpp`: BOOT interrupt queue, button gestures, trackball sampling and LED confirmation via Sx1509Trackball; camera is lazy-initialised and updated by CameraViews.
 - `components/SerialCommands.cpp`: serial navigation and IR/LED command dispatch.
 - `views/Navigation.cpp`: common navigation, feature dispatch and Home.
 - `views/UsbViews.cpp`, `IrViews.cpp`, `StorageViews.cpp`, `WifiViews.cpp`: feature-specific select/back/render and workflow handling.

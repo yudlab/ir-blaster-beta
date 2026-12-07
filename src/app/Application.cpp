@@ -27,4 +27,5 @@ void Application::update() {
     updateKeyboard();
     updateWifi();
     updateBluetooth();
+    updateCamera();
 }

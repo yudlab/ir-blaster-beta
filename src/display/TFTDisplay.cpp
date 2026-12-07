@@ -48,7 +48,7 @@ void TFTDisplay::drawListRow(int visibleRow, const String& label, bool selected)
 }
 
 namespace {
-const char* const HOME_ITEMS[] = {"IR", "Trackball", "SD Toolbox", "System Information", "Mouse", "Keyboard", "Wi-Fi Explorer", "Bluetooth"};
+const char* const HOME_ITEMS[] = {"IR", "Trackball", "SD Toolbox", "System Information", "Mouse", "Keyboard", "Wi-Fi Explorer", "Bluetooth", "Camera"};
 constexpr int HOME_COUNT = sizeof(HOME_ITEMS) / sizeof(HOME_ITEMS[0]);
 constexpr int HOME_VISIBLE = 6;
 int homeStart(int selection) { return selection >= HOME_VISIBLE ? selection - HOME_VISIBLE + 1 : 0; }
@@ -173,4 +173,28 @@ void TFTDisplay::drawSystemInfo() {
     drawText("SD: SDMMC 1-bit", 8, 144, 1, ST77XX_WHITE, ST77XX_BLACK);
     drawText("IR: raw command capture and replay", 8, 174, 1, ST77XX_YELLOW, ST77XX_BLACK);
     drawText("BOOT: short back, hold home", 8, 222, 1, ST77XX_GREEN, ST77XX_BLACK);
+}
+// No full RGB565 framebuffer or per-frame screen clear.
+bool TFTDisplay::drawCameraJpeg(const uint8_t* jpeg, size_t len) {
+    _jpegTarget = this;
+    TJpgDec.setJpgScale(1);
+    TJpgDec._swap = false;
+    TJpgDec.setCallback(jpegOutput);
+    const JRESULT result = TJpgDec.drawJpg(0, 0, jpeg, len);
+    _jpegTarget = nullptr;
+    _tft.fillRect(0, 220, _tft.width(), 20, ST77XX_BLACK);
+    drawText("Select: capture   Back: exit", 8, 226, 1, ST77XX_GREEN, ST77XX_BLACK);
+    return result == JDR_OK;
+}
+
+void TFTDisplay::drawCameraGray(const uint8_t* pixels, int width, int height) {
+    if (!pixels || width <= 0 || height <= 0) return;
+    uint16_t row[240];
+    for (int y = 0; y < 180; ++y) {
+        for (int x = 0; x < 240; ++x) {
+            const uint8_t v = pixels[(y * height / 180) * width + x * width / 240];
+            row[x] = _tft.color565(v, v, v);
+        }
+        _tft.drawRGBBitmap(40, 35 + y, row, 240, 1);
+    }
 }
