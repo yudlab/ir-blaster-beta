@@ -32,14 +32,23 @@ constexpr uint8_t timingBase(int pin) { return uint8_t(0x55+5*(pin-12)); }
 bool readReg(uint8_t reg,uint8_t& value) {
     Wire.beginTransmission(TrackballConfig::ADDRESS);
     Wire.write(reg);
-    if(Wire.endTransmission(false)!=0 ||
-       Wire.requestFrom(static_cast<int>(TrackballConfig::ADDRESS),1)!=1) return false;
+    const uint8_t status = Wire.endTransmission(false);
+    if (status != 0) {
+        Serial0.printf("[SX1509] Read reg 0x%02X: I2C error %u\n", reg, status);
+        return false;
+    }
+    if (Wire.requestFrom(static_cast<int>(TrackballConfig::ADDRESS),1)!=1) {
+        Serial0.printf("[SX1509] Read reg 0x%02X: no data\n", reg);
+        return false;
+    }
     value=Wire.read(); return true;
 }
 bool writeReg(uint8_t reg,uint8_t value) {
     Wire.beginTransmission(TrackballConfig::ADDRESS);
     Wire.write(reg); Wire.write(value);
-    return Wire.endTransmission()==0;
+    const uint8_t status = Wire.endTransmission();
+    if (status != 0) Serial0.printf("[SX1509] Write reg 0x%02X: I2C error %u\n", reg, status);
+    return status==0;
 }
 bool modify(uint8_t reg,uint8_t mask,uint8_t value) {
     uint8_t old;
@@ -81,7 +90,16 @@ bool Sx1509Trackball::configure() {
     return true;
 }
 bool Sx1509Trackball::begin() {
-    _lastAttempt=millis(); _ready=configure();
+    _lastAttempt=millis();
+    Wire.beginTransmission(TrackballConfig::ADDRESS);
+    const uint8_t status = Wire.endTransmission();
+    if (status != 0) {
+        _ready = false;
+        Serial0.printf("[SX1509] No ACK at 0x%02X (Wire error %u); retrying\n", TrackballConfig::ADDRESS, status);
+        return false;
+    }
+    _ready=configure();
+    if (!_ready) Serial0.println("[SX1509] Address ACK received but register configuration failed");
     Serial0.printf("[SX1509] Trackball 0x%02X: %s\n",TrackballConfig::ADDRESS,
         _ready?"ready (hardware PWM IO12-15)":"not ready; retrying");
     return _ready;

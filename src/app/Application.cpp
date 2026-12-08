@@ -3,9 +3,9 @@
 void Application::begin() {
     Serial0.println("[APP] Application::begin() starting");
     _usb.begin();
-    beginInput();
     Serial0.println("[APP] Initialising TFT display...");
     _display.begin();
+    beginInput();
     Serial0.println("[APP] Initialising SD storage...");
     _storage.begin();
     _usb.loadMouseSettings(_storage);

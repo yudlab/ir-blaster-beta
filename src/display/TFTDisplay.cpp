@@ -11,10 +11,24 @@ TFTDisplay::TFTDisplay()
 bool TFTDisplay::begin() {
     SPI.begin(DisplayConfig::PIN_SCLK, DisplayConfig::PIN_MISO,
               DisplayConfig::PIN_MOSI, DisplayConfig::PIN_CS);
+    Serial0.printf("[TFT] MOSI=%d SCLK=%d CS=%d DC=%d RST=%d BL=%d\n",
+        DisplayConfig::PIN_MOSI, DisplayConfig::PIN_SCLK, DisplayConfig::PIN_CS,
+        DisplayConfig::PIN_DC, DisplayConfig::PIN_RESET, DisplayConfig::PIN_BACKLIGHT);
+    if (DisplayConfig::PIN_BACKLIGHT >= 0) {
+        pinMode(DisplayConfig::PIN_BACKLIGHT, OUTPUT);
+        digitalWrite(DisplayConfig::PIN_BACKLIGHT, DisplayConfig::BACKLIGHT_ACTIVE_HIGH ? HIGH : LOW);
+    }
     _tft.init(DisplayConfig::WIDTH, DisplayConfig::HEIGHT);
+    _tft.setSPISpeed(DisplayConfig::SPI_CLOCK_HZ);
     _tft.setRotation(DisplayConfig::ROTATION);
     
     _tft.setTextWrap(true);
+    if (DisplayConfig::STARTUP_COLOR_TEST) {
+        Serial0.println("[TFT] Startup colour test: RED, GREEN, BLUE");
+        _tft.fillScreen(ST77XX_RED); delay(250);
+        _tft.fillScreen(ST77XX_GREEN); delay(250);
+        _tft.fillScreen(ST77XX_BLUE); delay(250);
+    }
     _tft.fillScreen(ST77XX_BLACK);
     drawMessage("ESP-TOOLBOX", "Display initialised");
     return true;

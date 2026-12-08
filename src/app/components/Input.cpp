@@ -3,6 +3,7 @@
 #include "driver/gpio.h"
 #include "esp_timer.h"
 #include <Wire.h>
+#include "I2CDiagnostics.h"
 
 namespace {
 constexpr uint8_t BUTTON_QUEUE_SIZE = 16;
@@ -48,9 +49,12 @@ void Application::beginInput() {
     buttonQueueOverflow = false;
     attachInterrupt(digitalPinToInterrupt(InputConfig::PIN_BOOT), onBootButtonEdge, CHANGE);
 
-    Wire.begin(I2CConfig::PIN_SDA, I2CConfig::PIN_SCL);
-    Wire.setClock(I2CConfig::CLOCK_HZ);
+    const bool busReady = Wire.begin(I2CConfig::PIN_SDA, I2CConfig::PIN_SCL, I2CConfig::CLOCK_HZ);
     Wire.setTimeOut(TrackballConfig::I2C_TIMEOUT_MS);
+    Serial0.printf("[I2C] begin=%s SDA=GPIO%d SCL=GPIO%d clock=%lu Hz\n",
+        busReady ? "OK" : "FAILED", I2CConfig::PIN_SDA, I2CConfig::PIN_SCL,
+        static_cast<unsigned long>(I2CConfig::CLOCK_HZ));
+    if (busReady) scanI2CBus();
     _bootRawHigh = digitalRead(InputConfig::PIN_BOOT) != LOW;
     _trackball.begin();
     trackballUpEdges = trackballDownEdges = trackballLeftEdges = trackballRightEdges = 0;

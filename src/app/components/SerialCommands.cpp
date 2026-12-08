@@ -1,15 +1,18 @@
 #include "app/Application.h"
+#include "I2CDiagnostics.h"
 #include <cstdio>
 #include <cctype>
 
 void Application::updateSerial() {
     if (_usb.keyboardActive()) return;
     static String serialLine;
-    while (Serial.available() && !_usb.keyboardActive()) {
-        const char key = static_cast<char>(Serial.read());
+    while ((Serial.available() || Serial0.available()) && !_usb.keyboardActive()) {
+        const char key = static_cast<char>(Serial.available() ? Serial.read() : Serial0.read());
         if (key == '\r') continue;
         if (key == '\n') {
-            if (serialLine.startsWith("LED ")) {
+            if (serialLine.equalsIgnoreCase("SCAN") || serialLine.equalsIgnoreCase("I2C SCAN")) {
+                scanI2CBus();
+            } else if (serialLine.startsWith("LED ")) {
                 String cmd = serialLine.substring(4);
                 cmd.trim();
                 cmd.toUpperCase();

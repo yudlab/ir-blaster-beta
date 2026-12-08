@@ -24,6 +24,8 @@ namespace DisplayConfig {
     constexpr int PIN_RESET = -1;
     constexpr int PIN_BACKLIGHT = -1;
     constexpr bool BACKLIGHT_ACTIVE_HIGH = true;
+    constexpr bool STARTUP_COLOR_TEST = true;
+    constexpr uint32_t SPI_CLOCK_HZ = 10000000;
 }
 
 // Onboard BOOT button (active LOW, with internal pull-up).
@@ -40,7 +42,7 @@ namespace InputConfig {
 namespace I2CConfig {
     constexpr int PIN_SDA = 14;
     constexpr int PIN_SCL = 21;
-    constexpr uint32_t CLOCK_HZ = 400000;
+    constexpr uint32_t CLOCK_HZ = 100000; // Conservative bring-up speed for soldered wires.
     constexpr uint8_t SX1509_PRIMARY_ADDRESS = 0x3E;
     constexpr uint8_t SX1509_SECONDARY_ADDRESS = 0x3F;
 }
