@@ -13,10 +13,9 @@ String hexPreview(const std::vector<uint8_t>& bytes, int nibble) {
         snprintf(hex, sizeof(hex), "%02X ", unsigned(b));
         out += hex;
     }
-    if (nibble >= 0) {
-        char hex[3];
-        snprintf(hex, sizeof(hex), "%X_", unsigned(nibble));
-        out += hex;
+    if (nibble >= 0 && nibble <= 15) {
+        out += "0123456789ABCDEF"[nibble];
+        out += '_';
     }
     return out.length() ? out : String("(empty)");
 }

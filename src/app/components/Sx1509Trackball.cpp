@@ -8,12 +8,15 @@ constexpr uint8_t PULL_UP_B=0x06, PULL_UP_A=0x07, PULL_DOWN_B=0x08, PULL_DOWN_A=
 constexpr uint8_t OPEN_DRAIN_B=0x0A, POLARITY_A=0x0D;
 constexpr uint8_t DIR_B=0x0E, DIR_A=0x0F, DATA_B=0x10, DATA_A=0x11;
 constexpr uint8_t CLOCK=0x1E, MISC=0x1F, LED_ENABLE_B=0x20, LED_ENABLE_A=0x21;
-constexpr uint8_t bit(int p) { return uint8_t(1U << (p & 7)); }
+// Bank-local mask: IO8-15 map to bits 0-7. Do not use Arduino bit().
+constexpr uint8_t bankBit(int p) { return uint8_t(1U << (p & 7)); }
 constexpr int ledPins[] = {TrackballConfig::PIN_LED_RED, TrackballConfig::PIN_LED_GREEN,
     TrackballConfig::PIN_LED_BLUE, TrackballConfig::PIN_LED_WHITE};
-constexpr uint8_t inputs=bit(TrackballConfig::PIN_UP)|bit(TrackballConfig::PIN_DOWN)|
-    bit(TrackballConfig::PIN_LEFT)|bit(TrackballConfig::PIN_RIGHT)|bit(TrackballConfig::PIN_BUTTON);
-constexpr uint8_t outputs=bit(ledPins[0])|bit(ledPins[1])|bit(ledPins[2])|bit(ledPins[3]);
+constexpr uint8_t inputs=bankBit(TrackballConfig::PIN_UP)|bankBit(TrackballConfig::PIN_DOWN)|
+    bankBit(TrackballConfig::PIN_LEFT)|bankBit(TrackballConfig::PIN_RIGHT)|bankBit(TrackballConfig::PIN_BUTTON);
+constexpr uint8_t outputs=bankBit(ledPins[0])|bankBit(ledPins[1])|bankBit(ledPins[2])|bankBit(ledPins[3]);
+static_assert(bankBit(0)==0x01 && bankBit(8)==0x01 && bankBit(12)==0x10 && bankBit(15)==0x80,
+    "SX1509 register masks must be bank-local");
 static_assert(TrackballConfig::PIN_UP>=0 && TrackballConfig::PIN_UP<8 &&
     TrackballConfig::PIN_DOWN>=0 && TrackballConfig::PIN_DOWN<8 &&
     TrackballConfig::PIN_LEFT>=0 && TrackballConfig::PIN_LEFT<8 &&
@@ -94,11 +97,11 @@ bool Sx1509Trackball::sample(uint8_t& levels,bool& buttonHigh,uint32_t now) {
     }
     uint8_t raw;
     if(!readReg(DATA_A,raw)){offline();return false;}
-    levels=((raw&bit(TrackballConfig::PIN_UP))?1:0)|
-        ((raw&bit(TrackballConfig::PIN_DOWN))?2:0)|
-        ((raw&bit(TrackballConfig::PIN_LEFT))?4:0)|
-        ((raw&bit(TrackballConfig::PIN_RIGHT))?8:0);
-    buttonHigh=(raw&bit(TrackballConfig::PIN_BUTTON))!=0;
+    levels=((raw&bankBit(TrackballConfig::PIN_UP))?1:0)|
+        ((raw&bankBit(TrackballConfig::PIN_DOWN))?2:0)|
+        ((raw&bankBit(TrackballConfig::PIN_LEFT))?4:0)|
+        ((raw&bankBit(TrackballConfig::PIN_RIGHT))?8:0);
+    buttonHigh=(raw&bankBit(TrackballConfig::PIN_BUTTON))!=0;
     return true;
 }
 void Sx1509Trackball::setBrightness(int channel,uint8_t brightness) {
