@@ -23,15 +23,29 @@ Target: GOOUUU ESP32-S3-CAM N16R8. Camera restored; trackball uses one SX1509 at
 | LEFT | 2 |
 | RIGHT | 3 |
 | Button | 4 |
-| Red | 8 |
-| Green | 9 |
-| Blue | 10 |
-| White | 11 |
+| Red | 12 |
+| Green | 13 |
+| Blue | 14 |
+| White | 15 |
 
-Power SX1509 at 3.3 V logic, common ground, and set address straps for 0x3E. Use the trackball's rated supply and 3.3 V-compatible signals. Verify LED polarity and current limiting; use a suitable driver if LED current exceeds expander ratings. Do not connect the old direct trackball wiring to camera pins. Keep GPIO19/20 for USB. IO5-7 and IO12-15 remain unused. Direction labels refer to the module silkscreen; existing physical rotation mapping is preserved. BOOT remains available alongside the ball button. LED channels are on/off, not PWM.
+Power SX1509 at 3.3 V logic, common ground, and set address straps for 0x3E. Use the trackball's rated supply and 3.3 V-compatible signals. Verify LED polarity and current limiting; use a suitable driver if LED current exceeds expander ratings. Do not connect the old direct trackball wiring to camera pins. Keep GPIO19/20 for USB. IO5-11 remain unused. Direction labels refer to the module silkscreen; existing physical rotation mapping is preserved. BOOT remains available alongside the ball button. LED channels now use the SX1509's linear 8-bit hardware PWM engine.
 
 The SX1509 is sampled in one bank read every 2 ms when the application loop is free. Missing devices are retried every 2 seconds. No GPIO fallback to camera pins. Fast movement can be missed during blocking operations. IR remains native RMT.
 
 ## Camera and QR
 
 Camera menu: Take Photo (JPEG preview, select to save in /DCIM) or Scan QR Code (grayscale preview, automatic detection, select to save original decoded bytes in /QR_CODES). Back discards an unsaved QR. Files use unique names even after reboot. QR mode requires working PSRAM; photo mode can attempt a single DRAM buffer if PSRAM is unavailable. Camera is released on exit. The preview displays a shortened printable representation; saved bytes are not truncated or automatically executed.
+
+## RGBW hardware PWM wiring
+
+SX1509 LED mode is open-drain/current-sinking, not an active-high current source. For this active-high trackball use four inverting high-side switches (e.g. logic-level P-channel MOSFETs rated at VGS=-3.3 V). Each source goes to 3.3 V, gate to its SX1509 IO12-15 and to 3.3 V through a 10k pull-up, drain to the corresponding trackball LED input through appropriate current limiting. Verify the trackball LED supply and resistor requirements before applying power; use an appropriate level-shifting driver for other supply voltages. For common-anode LEDs only, direct sinking with current limiting is an alternative. Do not wire common-cathode LEDs directly expecting active-high PWM.
+
+Serial commands: LED R 128, LED G 64, LED B 255, LED W 0, LED RGBW 32 64 128 0, LED TEST, LED OFF. Brightness 0-255. Existing selection/error LED feedback uses the same PWM interface. Hardware blink/fade registers are available on IO12-15 but continuous PWM is the implemented mode.
+
+## Proposed removable expansion card (12 contacts)
+
+Use a dedicated second SX1509 at 0x3F on the same I2C bus. This keeps card removal independent of trackball input. Proposed contacts: 1 GND, 2 switched/current-limited 3.3 V, 3-12 SX1509 #2 IO0-9 respectively. IO10-15 remain spare (e.g. detection/enable). Card logic is 3.3 V digital only; no native ADC, UART or arbitrary frequency PWM on SX1509. Do not connect card contacts directly to 5 V, motors, or unknown signals. Use protection, ground-first contacts, power switch, and high-impedance signal buffers/ESD protection as appropriate. Firmware does not drive this connector or enable card power yet.
+
+## Proposed six-contact equipment port
+
+1: 3.3 V regulated output; 2: protected 5 V output; 3: GND; 4: RX (device input); 5: TX (device output); 6: AUX (analogue input OR PWM output via protected switching, not both simultaneously). RX/TX remain unassigned until a UART bridge or native GPIO remap is selected. UART0 GPIO43/44 are used by Serial0/programming and must not be wired to equipment without resolving that conflict. GPIO3/46 are strapping pins, not default external contacts. With camera, USB, SD, IR and TFT retained, there is no confirmed safe spare native ADC pin; use an external I2C ADC for a potentiometer and a dedicated PWM generator/controller for motor-driver duty commands. For simultaneous pot recording and PWM replay, use separate signal paths or a smart UART accessory; never drive a pot wiper. Use separate motor supply, shared ground as appropriate, level shifting and hardware stop/enable with safe startup and communication timeout. No motor control is enabled by this commit.

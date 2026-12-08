@@ -56,7 +56,7 @@ void Application::beginInput() {
     trackballUpEdges = trackballDownEdges = trackballLeftEdges = trackballRightEdges = 0;
     sampleTrackball(_trackballPrevious, millis());
     _buttonStableState = combinedButtonHigh();
-    Serial0.println("[TRACKBALL] SX1509 IO0-4: U/D/L/R/BTN; IO8-11: R/G/B/W");
+    Serial0.println("[TRACKBALL] SX1509 IO0-4: U/D/L/R/BTN; IO12-15: R/G/B/W");
 }
 
 void Application::armInputAfterStartup() {

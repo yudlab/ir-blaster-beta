@@ -63,18 +63,37 @@ namespace TrackballConfig {
     constexpr int PIN_BUTTON = 4;
     constexpr uint32_t RETRY_MS = 2000;
     constexpr uint16_t I2C_TIMEOUT_MS = 10;
-    constexpr int PIN_LED_RED = 8;
-    constexpr int PIN_LED_GREEN = 9;
-    constexpr int PIN_LED_BLUE = 10;
-    constexpr int PIN_LED_WHITE = 11;
+    constexpr int PIN_LED_RED = 12;
+    constexpr int PIN_LED_GREEN = 13;
+    constexpr int PIN_LED_BLUE = 14;
+    constexpr int PIN_LED_WHITE = 15;
+    // Hardware PWM is open-drain/current sinking. For the active-high
+    // trackball, use one inverting high-side driver per channel.
+    constexpr uint8_t LED_ON_BRIGHTNESS = 255;
+    constexpr uint8_t LED_CLOCK_DIVIDER = 1;
     constexpr bool INPUT_ACTIVE_LOW = true;
-    constexpr bool LED_ACTIVE_HIGH = true;
+    constexpr bool LED_ACTIVE_HIGH = true; // At trackball input, after external high-side driver.
     constexpr uint32_t POLL_MS = 2;
     // Navigation only: deliberate horizontal rolls; USB pointer is unfiltered.
     constexpr uint16_t NAV_HORIZONTAL_EDGES = 3;
     constexpr uint32_t NAV_HORIZONTAL_WINDOW_MS = 350;
     constexpr uint32_t NAV_VERTICAL_GUARD_MS = 120;
     constexpr uint32_t NAV_HORIZONTAL_RELEASE_MS = 200;
+}
+
+// Reserved connector design; no card outputs or power enabled by firmware.
+namespace CardSlotConfig {
+    constexpr uint8_t ADDRESS = I2CConfig::SX1509_SECONDARY_ADDRESS;
+    constexpr int PIN_DIGITAL[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+    constexpr int CONTACT_COUNT = 12; // 1 GND, 2 switched 3.3 V, 3-12 digital.
+}
+// Equipment connector is a proposed I2C UART bridge plus ADC/PWM hardware.
+// Native UART0 remains reserved for programming and diagnostics.
+namespace EquipmentPortConfig {
+    constexpr int CONTACT_COUNT = 6;
+    constexpr int PIN_RX = -1; // Not assigned to native GPIO.
+    constexpr int PIN_TX = -1;
+    constexpr int PIN_AUX = -1;
 }
 
 // GOOUUU onboard microSD slot: SD_MMC, 1-bit mode.

@@ -1,4 +1,6 @@
 #include "app/Application.h"
+#include <cstdio>
+#include <cctype>
 
 void Application::updateSerial() {
     if (_usb.keyboardActive()) return;
@@ -15,9 +17,21 @@ void Application::updateSerial() {
                     for (int i = 0; i < 4; ++i) setTrackballLed(i, cmd == "TEST");
                     if (cmd == "OFF") _trackballError = false;
                 } else {
-                    const int channel = cmd == "R" ? 0 : cmd == "G" ? 1 :
-                                        cmd == "B" ? 2 : cmd == "W" ? 3 : -1;
-                    if (channel >= 0) setTrackballLed(channel, true);
+                    // LED R 128 or LED RGBW 32 64 128 0. Reject malformed values.
+                    unsigned r,g,b,w;
+                    char extra;
+                    if (sscanf(cmd.c_str(), "RGBW %u %u %u %u %c", &r,&g,&b,&w,&extra)==4 &&
+                        r<=255 && g<=255 && b<=255 && w<=255) {
+                        _trackball.setRGBW(r,g,b,w);
+                    } else {
+                        char letter = 0;
+                        unsigned value;
+                        const int n=sscanf(cmd.c_str(), "%c %u %c",&letter,&value,&extra);
+                        const int channel = letter=='R'?0:letter=='G'?1:letter=='B'?2:letter=='W'?3:-1;
+                        if (channel>=0 && n==1 && cmd.length()==1) setTrackballLed(channel,true);
+                        else if (channel>=0 && n==2 && value<=255) _trackball.setBrightness(channel,value);
+                        else Serial.println("Use LED R 0-255, LED RGBW r g b w, LED TEST or LED OFF.");
+                    }
                 }
             } else if (serialLine.length()) {
                 Serial.println("Unknown command. Use the IR menu or LED commands.");

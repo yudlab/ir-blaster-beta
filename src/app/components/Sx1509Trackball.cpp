@@ -1,35 +1,86 @@
 #include "Sx1509Trackball.h"
 #include "config.h"
 #include <Wire.h>
+
 namespace {
-constexpr uint8_t DATA_A=0x11, DATA_B=0x10, DIR_A=0x0F, DIR_B=0x0E;
-constexpr uint8_t PULL_UP_A=0x07, PULL_DOWN_A=0x09, OPEN_DRAIN_B=0x0A, LED_ENABLE_B=0x20;
+constexpr uint8_t INPUT_DISABLE_B=0x00, INPUT_DISABLE_A=0x01;
+constexpr uint8_t PULL_UP_B=0x06, PULL_UP_A=0x07, PULL_DOWN_B=0x08, PULL_DOWN_A=0x09;
+constexpr uint8_t OPEN_DRAIN_B=0x0A, POLARITY_A=0x0D;
+constexpr uint8_t DIR_B=0x0E, DIR_A=0x0F, DATA_B=0x10, DATA_A=0x11;
+constexpr uint8_t CLOCK=0x1E, MISC=0x1F, LED_ENABLE_B=0x20, LED_ENABLE_A=0x21;
 constexpr uint8_t bit(int p) { return uint8_t(1U << (p & 7)); }
-constexpr uint8_t inputs=bit(TrackballConfig::PIN_UP)|bit(TrackballConfig::PIN_DOWN)|bit(TrackballConfig::PIN_LEFT)|bit(TrackballConfig::PIN_RIGHT)|bit(TrackballConfig::PIN_BUTTON);
-constexpr uint8_t outputs=bit(TrackballConfig::PIN_LED_RED)|bit(TrackballConfig::PIN_LED_GREEN)|bit(TrackballConfig::PIN_LED_BLUE)|bit(TrackballConfig::PIN_LED_WHITE);
-static_assert(TrackballConfig::PIN_UP < 8 && TrackballConfig::PIN_DOWN < 8 && TrackballConfig::PIN_LEFT < 8 && TrackballConfig::PIN_RIGHT < 8 && TrackballConfig::PIN_BUTTON < 8 && TrackballConfig::PIN_LED_RED >= 8 && TrackballConfig::PIN_LED_GREEN >= 8 && TrackballConfig::PIN_LED_BLUE >= 8 && TrackballConfig::PIN_LED_WHITE >= 8, "Inputs bank A, LEDs bank B");
+constexpr int ledPins[] = {TrackballConfig::PIN_LED_RED, TrackballConfig::PIN_LED_GREEN,
+    TrackballConfig::PIN_LED_BLUE, TrackballConfig::PIN_LED_WHITE};
+constexpr uint8_t inputs=bit(TrackballConfig::PIN_UP)|bit(TrackballConfig::PIN_DOWN)|
+    bit(TrackballConfig::PIN_LEFT)|bit(TrackballConfig::PIN_RIGHT)|bit(TrackballConfig::PIN_BUTTON);
+constexpr uint8_t outputs=bit(ledPins[0])|bit(ledPins[1])|bit(ledPins[2])|bit(ledPins[3]);
+static_assert(TrackballConfig::PIN_UP>=0 && TrackballConfig::PIN_UP<8 &&
+    TrackballConfig::PIN_DOWN>=0 && TrackballConfig::PIN_DOWN<8 &&
+    TrackballConfig::PIN_LEFT>=0 && TrackballConfig::PIN_LEFT<8 &&
+    TrackballConfig::PIN_RIGHT>=0 && TrackballConfig::PIN_RIGHT<8 &&
+    TrackballConfig::PIN_BUTTON>=0 && TrackballConfig::PIN_BUTTON<8 &&
+    ledPins[0]>=12 && ledPins[0]<=15 && ledPins[1]>=12 && ledPins[1]<=15 &&
+    ledPins[2]>=12 && ledPins[2]<=15 && ledPins[3]>=12 && ledPins[3]<=15 &&
+    outputs==0xF0, "Trackball Hall/button bank A, unique LED pins IO12-15");
+static_assert(TrackballConfig::LED_CLOCK_DIVIDER>=1 && TrackballConfig::LED_CLOCK_DIVIDER<=7,
+    "SX1509 LED clock divider must be 1-7");
+// IO12-15 each have TOn, IOn, Off, TRise, TFall registers.
+constexpr uint8_t timingBase(int pin) { return uint8_t(0x55+5*(pin-12)); }
 bool readReg(uint8_t reg,uint8_t& value) {
-    Wire.beginTransmission(TrackballConfig::ADDRESS); Wire.write(reg);
-    if(Wire.endTransmission(false)!=0 || Wire.requestFrom(static_cast<int>(TrackballConfig::ADDRESS),1)!=1) return false;
+    Wire.beginTransmission(TrackballConfig::ADDRESS);
+    Wire.write(reg);
+    if(Wire.endTransmission(false)!=0 ||
+       Wire.requestFrom(static_cast<int>(TrackballConfig::ADDRESS),1)!=1) return false;
     value=Wire.read(); return true;
 }
 bool writeReg(uint8_t reg,uint8_t value) {
-    Wire.beginTransmission(TrackballConfig::ADDRESS); Wire.write(reg); Wire.write(value);
+    Wire.beginTransmission(TrackballConfig::ADDRESS);
+    Wire.write(reg); Wire.write(value);
     return Wire.endTransmission()==0;
 }
 bool modify(uint8_t reg,uint8_t mask,uint8_t value) {
-    uint8_t old; return readReg(reg,old)&&writeReg(reg,(old&~mask)|(value&mask));
+    uint8_t old;
+    return readReg(reg,old)&&writeReg(reg,(old&~mask)|(value&mask));
+}
+bool writeBrightness(int channel,uint8_t brightness) {
+    return writeReg(timingBase(ledPins[channel])+1,brightness);
 }
 }
 bool Sx1509Trackball::configure() {
-    const uint8_t ledBits=TrackballConfig::LED_ACTIVE_HIGH?_ledState:uint8_t(~_ledState);
-    return modify(DIR_A,inputs,inputs)&&modify(PULL_DOWN_A,inputs,0)&&modify(PULL_UP_A,inputs,inputs)&&
-        modify(LED_ENABLE_B,outputs,0)&&modify(OPEN_DRAIN_B,outputs,0)&&readReg(DATA_B,_bankB)&&
-        writeReg(DATA_B,_bankB=(_bankB&~outputs)|(ledBits&outputs))&&modify(DIR_B,outputs,0);
+    // Leave all non-trackball bits untouched. Disable the LED engine while
+    // setting safe, high-impedance open-drain OFF levels (external pull-ups).
+    if (!modify(DIR_A,inputs,inputs) ||
+        !modify(LED_ENABLE_A,inputs,0) ||
+        !modify(INPUT_DISABLE_A,inputs,0) ||
+        !modify(POLARITY_A,inputs,0) ||
+        !modify(PULL_DOWN_A,inputs,0) ||
+        !modify(PULL_UP_A,inputs,inputs) ||
+        !modify(DIR_B,outputs,outputs) ||
+        !modify(LED_ENABLE_B,outputs,0) ||
+        !modify(DATA_B,outputs,outputs) ||
+        !modify(PULL_UP_B,outputs,0) ||
+        !modify(PULL_DOWN_B,outputs,0) ||
+        !modify(OPEN_DRAIN_B,outputs,outputs) ||
+        !modify(INPUT_DISABLE_B,outputs,outputs) ||
+        !modify(CLOCK,0x60,0x40) ||
+        !modify(MISC,0xF0,TrackballConfig::LED_CLOCK_DIVIDER<<4)) return false;
+
+    // Linear 8-bit continuous PWM, no blink/fade timers. Start dark.
+    for (int channel=0;channel<4;++channel) {
+        const uint8_t reg=timingBase(ledPins[channel]);
+        if (!writeReg(reg,0) || !writeReg(reg+1,0) || !writeReg(reg+2,0) ||
+            !writeReg(reg+3,0) || !writeReg(reg+4,0)) return false;
+    }
+    if (!modify(DIR_B,outputs,0) || !modify(LED_ENABLE_B,outputs,outputs) ||
+        !modify(DATA_B,outputs,0)) return false;
+    for (int channel=0;channel<4;++channel)
+        if (!writeBrightness(channel,_brightness[channel])) return false;
+    return true;
 }
 bool Sx1509Trackball::begin() {
     _lastAttempt=millis(); _ready=configure();
-    Serial0.printf("[SX1509] Trackball 0x%02X: %s\n",TrackballConfig::ADDRESS,_ready?"ready":"not ready; retrying");
+    Serial0.printf("[SX1509] Trackball 0x%02X: %s\n",TrackballConfig::ADDRESS,
+        _ready?"ready (hardware PWM IO12-15)":"not ready; retrying");
     return _ready;
 }
 void Sx1509Trackball::offline() {
@@ -43,16 +94,24 @@ bool Sx1509Trackball::sample(uint8_t& levels,bool& buttonHigh,uint32_t now) {
     }
     uint8_t raw;
     if(!readReg(DATA_A,raw)){offline();return false;}
-    levels=((raw&bit(TrackballConfig::PIN_UP))?1:0)|((raw&bit(TrackballConfig::PIN_DOWN))?2:0)|((raw&bit(TrackballConfig::PIN_LEFT))?4:0)|((raw&bit(TrackballConfig::PIN_RIGHT))?8:0);
+    levels=((raw&bit(TrackballConfig::PIN_UP))?1:0)|
+        ((raw&bit(TrackballConfig::PIN_DOWN))?2:0)|
+        ((raw&bit(TrackballConfig::PIN_LEFT))?4:0)|
+        ((raw&bit(TrackballConfig::PIN_RIGHT))?8:0);
     buttonHigh=(raw&bit(TrackballConfig::PIN_BUTTON))!=0;
     return true;
 }
-void Sx1509Trackball::setLed(int channel,bool on) {
-    const int pins[]={TrackballConfig::PIN_LED_RED,TrackballConfig::PIN_LED_GREEN,TrackballConfig::PIN_LED_BLUE,TrackballConfig::PIN_LED_WHITE};
+void Sx1509Trackball::setBrightness(int channel,uint8_t brightness) {
     if(channel<0||channel>3)return;
-    const uint8_t mask=bit(pins[channel]);
-    _ledState=on?(_ledState|mask):(_ledState&~mask);
-    if(!_ready)return;
-    const uint8_t value=(on==TrackballConfig::LED_ACTIVE_HIGH)?(_bankB|mask):(_bankB&~mask);
-    if(!writeReg(DATA_B,value))offline();else _bankB=value;
+    if(_brightness[channel]==brightness)return;
+    _brightness[channel]=brightness;
+    if(_ready&&!writeBrightness(channel,brightness))offline();
 }
+void Sx1509Trackball::setLed(int channel,bool on) {
+    setBrightness(channel,on?TrackballConfig::LED_ON_BRIGHTNESS:0);
+}
+void Sx1509Trackball::setRGBW(uint8_t red,uint8_t green,uint8_t blue,uint8_t white) {
+    setBrightness(0,red); setBrightness(1,green);
+    setBrightness(2,blue); setBrightness(3,white);
+}
+void Sx1509Trackball::allOff() { setRGBW(0,0,0,0); }
