@@ -16,5 +16,8 @@ constexpr uint32_t ConnectMs=25000;
 constexpr uint32_t ScanMs=15000;
 constexpr uint32_t CommandMs=150;
 constexpr uint32_t AckMs=600;
-constexpr uint8_t ZeroDeadband=2;
+constexpr uint8_t MinimumDuty=30;
+constexpr uint32_t ChangeMs=40;
+constexpr uint32_t MaxReplayLagMs=150;
+constexpr uint32_t MaxProfileMs=3600000;
 }

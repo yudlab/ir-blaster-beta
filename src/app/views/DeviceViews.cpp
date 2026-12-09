@@ -1,60 +1,203 @@
 #include "app/Application.h"
+#include "devices/Bts7960WifiConfig.h"
 
+namespace {
+constexpr char PROFILE_DIR[]="/BTS7960";
+constexpr size_t PROFILE_PAGE=16;
+using State=Bts7960Device::State;
+using Mode=MotorProfile::Mode;
+}
 bool Application::isDeviceScreen() const {
-    return _screen==Screen::DEVICES_MENU || _screen==Screen::DEVICE_BTS7960;
+    return _screen>=Screen::DEVICES_MENU && _screen<=Screen::DEVICE_PLAY;
 }
 bool Application::motorInputsValid() const { return _pot.valid() && _trackball.inputsReady(); }
 bool Application::motorSwitchOn() const { return _trackball.inputsReady() && !_trackball.potSwitchHigh(); }
-void Application::stopDevices() { _motorDevice.stop(); }
+void Application::stopDevices() { _motorDevice.stop(); _motorProfile.cancel(); _motorNote=""; }
+int Application::deviceItemCount() const {
+    if(_screen==Screen::DEVICE_BTS7960) return 4;
+    if(_screen==Screen::DEVICE_PLAY) return 3;
+    if(_screen==Screen::DEVICE_PROFILES)
+        return int(_motorFiles.size())+(_motorFileOffset?1:0)+(_motorFilesMore?1:0)+1;
+    return 1;
+}
+void Application::loadMotorFiles() {
+    _motorFiles.clear(); _motorFilesMore=false;
+    if(!_storage.isMounted() && !_storage.begin()) { _motorNote="SD not ready"; return; }
+    if(!_storage.exists(PROFILE_DIR)) return;
+    auto entries=_storage.listDirectory(PROFILE_DIR,_motorFileOffset,PROFILE_PAGE,&_motorFilesMore);
+    for(const auto& e:entries) {
+        String name=e.name; name.toLowerCase();
+        if(!e.isDirectory && name.endsWith(".btr")) _motorFiles.push_back(e);
+    }
+}
+void Application::returnMotorPage(const String& note) {
+    _motorDevice.stop(); _motorProfile.cancel(); _motorNote=note;
+    _screen=Screen::DEVICE_BTS7960; _selectedItem=0; render();
+}
+void Application::finishMotorRecording(uint32_t now) {
+    _motorDevice.stop(); // stop before potentially blocking SD flush
+    const bool ok=_motorProfile.save(now);
+    _motorNote=ok?String("Saved: ")+_motorProfile.path():_motorProfile.error();
+    if(!ok) signalTrackballError();
+    render();
+}
 void Application::selectDevice() {
-    using State=Bts7960Device::State;
     if(_screen==Screen::DEVICES_MENU) {
-        _wifi.stop(); // shared Wi-Fi radio: Explorer and Devices are exclusive
-        _motorReverse=false; _motorDevice.begin();
+        _wifi.stop(); stopDevices(); _motorDevice.begin();
         _screen=Screen::DEVICE_BTS7960; _selectedItem=0; render(); return;
     }
+    if(_screen==Screen::DEVICE_PROFILES) {
+        const int count=int(_motorFiles.size());
+        if(_selectedItem<count) {
+            const String path=_motorFiles[_selectedItem].path;
+            _motorDevice.stop();
+            if(!_motorProfile.prepare(path)) {
+                _motorNote=_motorProfile.error(); signalTrackballError(); render(); return;
+            }
+            _motorNote="Profile ready; verify starting position";
+            _motorDevice.begin();
+            _screen=Screen::DEVICE_PLAY; _selectedItem=0; render(); return;
+        }
+        int choice=_selectedItem-count;
+        if(_motorFileOffset) {
+            if(choice==0) { _motorFileOffset-=PROFILE_PAGE; loadMotorFiles(); _selectedItem=0; render(); return; }
+            --choice;
+        }
+        if(_motorFilesMore && choice==0) {
+            _motorFileOffset+=PROFILE_PAGE; loadMotorFiles(); _selectedItem=0; render(); return;
+        }
+        returnMotorPage("Reconnect to control motor"); return;
+    }
+    if(_screen==Screen::DEVICE_PLAY) {
+        _motorNote="";
+        if(_selectedItem==0) {
+            if(_motorDevice.busy()) { returnMotorPage("Replay stopped"); return; }
+            if(_motorProfile.mode()!=Mode::Prepared) { returnMotorPage("Select a profile again"); return; }
+            if(_motorDevice.state()!=State::Ready) _motorNote="Connect first";
+            else if(_motorDevice.status().cap!=_motorProfile.cap()) _motorNote="Profile cap differs from motor cap";
+            else if(!_motorDevice.arm(motorInputsValid(),motorSwitchOn(),_pot.percentage())) signalTrackballError();
+        } else if(_selectedItem==1) {
+            if(_motorDevice.busy()) { returnMotorPage("Replay stopped"); return; }
+            _motorDevice.begin();
+        } else { returnMotorPage("Replay cancelled"); return; }
+        render(); return;
+    }
     if(_screen!=Screen::DEVICE_BTS7960) return;
-    auto state=_motorDevice.state();
+    _motorNote="";
     if(_selectedItem==0) {
-        if(state==State::Running || state==State::Arming) _motorDevice.stop();
-        else if(!_motorDevice.arm(_motorReverse,motorInputsValid(),motorSwitchOn(),_pot.percentage()))
-            signalTrackballError();
+        if(_motorProfile.mode()==Mode::Recording) { finishMotorRecording(millis()); return; }
+        if(_motorDevice.busy()) _motorDevice.stop();
+        else if(_motorDevice.state()==State::Off || _motorDevice.state()==State::Fault) _motorDevice.begin();
+        else if(!_motorDevice.arm(motorInputsValid(),motorSwitchOn(),_pot.percentage())) signalTrackballError();
     } else if(_selectedItem==1) {
-        if(state==State::Running || state==State::Arming) signalTrackballError();
-        else _motorReverse=!_motorReverse;
+        if(_motorProfile.mode()==Mode::Recording) { finishMotorRecording(millis()); return; }
+        if(_motorDevice.state()!=State::Running || _motorDevice.lastSentPot()<0) {
+            _motorNote="Arm motor first to record"; signalTrackballError();
+        } else if(!_motorProfile.beginRecord(millis(),uint8_t(_motorDevice.lastSentPot()),uint8_t(_motorDevice.status().cap))) {
+            _motorNote=_motorProfile.error(); signalTrackballError();
+        } else _motorNote="Recording started";
     } else if(_selectedItem==2) {
+        if(_motorDevice.busy() || _motorProfile.mode()==Mode::Recording) {
+            _motorNote="Stop and save before browsing"; signalTrackballError();
+        } else {
+            _motorDevice.stop(); _motorFileOffset=0; loadMotorFiles();
+            _screen=Screen::DEVICE_PROFILES; _selectedItem=0; render(); return;
+        }
+    } else {
+        if(_motorProfile.mode()==Mode::Recording) { finishMotorRecording(millis()); return; }
         _motorDevice.stop(); _motorDevice.begin();
     }
     render();
 }
 void Application::backDevice() {
     if(_screen==Screen::DEVICES_MENU) { returnHome(); return; }
+    if(_screen==Screen::DEVICE_PROFILES || _screen==Screen::DEVICE_PLAY) {
+        returnMotorPage("Stopped; reconnect to arm"); return;
+    }
     stopDevices(); _screen=Screen::DEVICES_MENU; _selectedItem=0; render();
 }
 void Application::updateDevices() {
-    if(_screen!=Screen::DEVICE_BTS7960) return;
-    _pot.update(millis());
+    if(_screen!=Screen::DEVICE_BTS7960 && _screen!=Screen::DEVICE_PLAY) return;
+    uint32_t now=millis();
+    _pot.update(now);
+    const bool valid=motorInputsValid(), on=motorSwitchOn();
+    const int knob=_pot.percentage();
     const auto old=_motorDevice.state();
-    _motorDevice.update(motorInputsValid(),motorSwitchOn(),_pot.percentage());
-    if(old!=_motorDevice.state() && _motorDevice.state()==Bts7960Device::State::Fault) signalTrackballError();
+    const auto mode=_motorProfile.mode();
+    if(old==State::Arming && knob>BtsConfig::MinimumDuty) {
+        _motorDevice.stop("Knob moved above 30% while arming");
+    }
+    if(mode==Mode::Recording && valid && !on) { finishMotorRecording(now); return; }
+    if(mode==Mode::Playing) {
+        if(!valid || !on || old!=State::Running) {
+            returnMotorPage("Replay stopped - switch/input/link"); return;
+        }
+        const auto step=_motorProfile.advance(now,_motorDevice.lastSentPot());
+        if(step!=MotorProfile::Step::Continue) {
+            const String note=step==MotorProfile::Step::Finished?"Replay finished":_motorProfile.error();
+            if(step==MotorProfile::Step::Error) signalTrackballError();
+            returnMotorPage(note); return;
+        }
+    }
+    const int desired=mode==Mode::Prepared || mode==Mode::Playing?_motorProfile.value():knob;
+    _motorDevice.update(valid,on,desired);
+    now=millis();
+    const auto state=_motorDevice.state();
+    if(state==State::Fault && old!=state) signalTrackballError();
+    if(mode==Mode::Prepared && state==State::Running) {
+        _motorProfile.startPlayback(now); _motorNote=""; render();
+    } else if(mode==Mode::Playing && state!=State::Running) {
+        const String note=_motorDevice.message();
+        returnMotorPage(note); return;
+    } else if(mode==Mode::Recording) {
+        if(state!=State::Running || _motorDevice.lastSentPot()<0) {
+            _motorProfile.cancel(); _motorNote="Recording aborted: motor stopped"; signalTrackballError(); render();
+        } else if(!_motorProfile.sample(now,uint8_t(_motorDevice.lastSentPot()))) {
+            _motorNote=_motorProfile.error(); _motorDevice.stop(); signalTrackballError(); render();
+        } else if(_motorProfile.elapsed(now)>=BtsConfig::MaxProfileMs) {
+            finishMotorRecording(now); return;
+        }
+    }
+    if(old!=state && mode!=Mode::Recording && mode!=Mode::Playing) _motorNote="";
     drawMotorStatus();
 }
 void Application::renderDevice() {
     if(_screen==Screen::DEVICES_MENU) {
         _display.drawList("DEVICES",{"BTS7960[WiFi]"},_selectedItem,"External devices"); return;
     }
-    _display.drawList("BTS7960[WiFi]",{"Arm / STOP",_motorReverse?"Direction: Reverse":"Direction: Forward","Connect / reconnect"},
-        _selectedItem,"");
-    _motorLastStatus=""; _motorLastDetail=""; drawMotorStatus();
+    if(_screen==Screen::DEVICE_PROFILES) {
+        std::vector<String> items;
+        for(const auto& e:_motorFiles) items.push_back(e.name);
+        if(_motorFileOffset) items.emplace_back("< Previous page");
+        if(_motorFilesMore) items.emplace_back("Next page >");
+        items.emplace_back("Back");
+        _display.drawList("SAVED RECORDINGS",items,_selectedItem,
+            _motorNote.length()?_motorNote:"Select recording to prepare"); return;
+    }
+    if(_screen==Screen::DEVICE_PLAY) {
+        _display.drawList("REPLAY RECORDING",{"Play once / STOP","Connect / reconnect","Cancel"},_selectedItem,"");
+    } else {
+        _display.drawList("BTS7960[WiFi]",{"Arm / STOP",_motorProfile.mode()==Mode::Recording?"Stop & save recording":"Start recording",
+            "Replay recordings","Connect / reconnect"},_selectedItem,"");
+    }
+    _motorLastStatus=""; _motorLastDetail=""; _motorStatusAt=0; drawMotorStatus();
 }
 void Application::drawMotorStatus() {
-    using State=Bts7960Device::State;
-    const auto state=_motorDevice.state();
+    const uint32_t now=millis();
+    if(_motorStatusAt && now-_motorStatusAt<100) return;
+    _motorStatusAt=now;
     const auto& st=_motorDevice.status();
     const String pot=motorInputsValid()?String(_pot.percentage())+"%":"--";
-    const String first=String("Pot ")+pot+(motorSwitchOn()?" ON":" OFF")+
-        "  PWM "+String(st.actual)+"/"+String(st.target)+"  Max "+String(st.cap)+"%";
-    const String second=_motorDevice.message();
+    String first=String("Pot ")+pot+(motorSwitchOn()?" ON":" OFF")+" PWM "+String(st.actual)+"/"+String(st.target)+"%";
+    const auto mode=_motorProfile.mode();
+    String second=_motorNote.length()?_motorNote:_motorDevice.message();
+    if(mode==Mode::Recording || mode==Mode::Playing) {
+        const uint32_t t=_motorProfile.elapsed(now)/1000;
+        second=String(mode==Mode::Recording?"REC ":"PLAY ")+String(t/60)+"m "+String(t%60)+"s";
+        if(mode==Mode::Playing) second+=" / "+String(_motorProfile.duration()/1000)+"s";
+    } else if(mode==Mode::Prepared && _motorDevice.state()==State::Ready && !_motorNote.length()) {
+        second=String("Ready: ")+String(_motorProfile.duration()/1000)+"s, select Play";
+    }
     if(first==_motorLastStatus && second==_motorLastDetail) return;
     _motorLastStatus=first; _motorLastDetail=second;
     _display.drawDeviceStatus(first,second);

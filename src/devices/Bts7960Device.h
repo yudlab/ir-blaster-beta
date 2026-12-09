@@ -8,7 +8,10 @@ public:
     explicit Bts7960Device(DeviceTransport& transport):transport_(transport){}
     bool begin();
     void update(bool inputValid,bool switchOn,int pot);
-    bool arm(bool reverse,bool inputValid,bool switchOn,int pot);
+    bool arm(bool inputValid,bool switchOn,int pot);
+    int lastSentPot() const { return lastPot_; }
+    static unsigned requestedDuty(int pot,unsigned cap);
+    bool busy() const { return state_==State::Arming || state_==State::Running; }
     void stop(const char* reason="Stopped; reconnect to arm");
     State state() const { return state_; }
     const BtsWire::Status& status() const { return status_; }
@@ -22,6 +25,8 @@ private:
     char lastAction_=0;
     uint32_t sentAt_=0, lastAck_=0, connectedAt_=0;
     bool linkUp_=false;
+    int lastPot_=-1;
+    uint32_t lastDutyAt_=0;
     void event(DeviceTransport::Event event,const uint8_t* p,size_t n);
     bool send(char action,unsigned value);
     void fault(const char* reason);
