@@ -13,7 +13,8 @@ constexpr uint8_t bankBit(int p) { return uint8_t(1U << (p & 7)); }
 constexpr int ledPins[] = {TrackballConfig::PIN_LED_RED, TrackballConfig::PIN_LED_GREEN,
     TrackballConfig::PIN_LED_BLUE, TrackballConfig::PIN_LED_WHITE};
 constexpr uint8_t inputs=bankBit(TrackballConfig::PIN_UP)|bankBit(TrackballConfig::PIN_DOWN)|
-    bankBit(TrackballConfig::PIN_LEFT)|bankBit(TrackballConfig::PIN_RIGHT)|bankBit(TrackballConfig::PIN_BUTTON);
+    bankBit(TrackballConfig::PIN_LEFT)|bankBit(TrackballConfig::PIN_RIGHT)|bankBit(TrackballConfig::PIN_BUTTON)|bankBit(PotConfig::PIN_SWITCH);
+static_assert(PotConfig::PIN_SWITCH == 5, "Pot switch must use spare bank-A IO5");
 constexpr uint8_t outputs=bankBit(ledPins[0])|bankBit(ledPins[1])|bankBit(ledPins[2])|bankBit(ledPins[3]);
 static_assert(bankBit(0)==0x01 && bankBit(8)==0x01 && bankBit(12)==0x10 && bankBit(15)==0x80,
     "SX1509 register masks must be bank-local");
@@ -90,6 +91,7 @@ bool Sx1509Trackball::configure() {
     return true;
 }
 bool Sx1509Trackball::begin() {
+    _sampleValid=false;
     _lastAttempt=millis();
     Wire.beginTransmission(TrackballConfig::ADDRESS);
     const uint8_t status = Wire.endTransmission();
@@ -106,7 +108,7 @@ bool Sx1509Trackball::begin() {
 }
 void Sx1509Trackball::offline() {
     if(_ready) Serial0.println("[SX1509] Trackball disconnected");
-    _ready=false; _lastAttempt=millis();
+    _ready=false; _sampleValid=false; _lastAttempt=millis();
 }
 bool Sx1509Trackball::sample(uint8_t& levels,bool& buttonHigh,uint32_t now) {
     if(!_ready) {
@@ -115,6 +117,8 @@ bool Sx1509Trackball::sample(uint8_t& levels,bool& buttonHigh,uint32_t now) {
     }
     uint8_t raw;
     if(!readReg(DATA_A,raw)){offline();return false;}
+    _rawInputs=raw;
+    _sampleValid=true;
     levels=((raw&bankBit(TrackballConfig::PIN_UP))?1:0)|
         ((raw&bankBit(TrackballConfig::PIN_DOWN))?2:0)|
         ((raw&bankBit(TrackballConfig::PIN_LEFT))?4:0)|

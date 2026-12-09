@@ -28,4 +28,5 @@ void Application::update() {
     updateWifi();
     updateBluetooth();
     updateCamera();
+    updatePinObserver();
 }

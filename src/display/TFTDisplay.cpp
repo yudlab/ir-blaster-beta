@@ -62,7 +62,7 @@ void TFTDisplay::drawListRow(int visibleRow, const String& label, bool selected)
 }
 
 namespace {
-const char* const HOME_ITEMS[] = {"IR", "Trackball", "SD Toolbox", "System Information", "Mouse", "Keyboard", "Wi-Fi Explorer", "Bluetooth", "Camera"};
+const char* const HOME_ITEMS[] = {"IR", "Trackball", "SD Toolbox", "System Information", "Mouse", "Keyboard", "Wi-Fi Explorer", "Bluetooth", "Camera", "Pin Observer"};
 constexpr int HOME_COUNT = sizeof(HOME_ITEMS) / sizeof(HOME_ITEMS[0]);
 constexpr int HOME_VISIBLE = 6;
 int homeStart(int selection) { return selection >= HOME_VISIBLE ? selection - HOME_VISIBLE + 1 : 0; }
@@ -210,5 +210,22 @@ void TFTDisplay::drawCameraGray(const uint8_t* pixels, int width, int height) {
             row[x] = _tft.color565(v, v, v);
         }
         _tft.drawRGBBitmap(40, 35 + y, row, 240, 1);
+    }
+}
+
+void TFTDisplay::drawPinObserver(const String (&rows)[7], bool initial) {
+    _menuMode = MenuMode::NONE;
+    if (initial) {
+        _tft.setRotation(DisplayConfig::ROTATION);
+        _tft.fillScreen(ST77XX_BLACK);
+        drawHeader("PIN OBSERVER");
+        drawText("Short: back   Hold: home", 8, 222, 1, ST77XX_WHITE, ST77XX_BLACK);
+    }
+    for (int i = 0; i < 7; ++i) {
+        if (!initial && rows[i] == _lastObserverRows[i]) continue;
+        const int y = 43 + i * 24;
+        _tft.fillRect(0, y, _tft.width(), 20, ST77XX_BLACK);
+        drawText(rows[i], 8, y + 2, 1, ST77XX_WHITE, ST77XX_BLACK);
+        _lastObserverRows[i] = rows[i];
     }
 }

@@ -83,6 +83,15 @@ namespace TrackballConfig {
     constexpr uint32_t NAV_HORIZONTAL_RELEASE_MS = 200;
 }
 
+// Switched potentiometer: external ADC on existing I2C bus, switch on primary SX1509.
+namespace PotConfig {
+    constexpr uint8_t ADC_ADDRESS = 0x48; // ADS1115 ADDR tied to GND.
+    constexpr int PIN_SWITCH = 5; // Primary SX1509 IO5, active LOW.
+    constexpr uint32_t SAMPLE_MS = 100;
+    constexpr uint32_t RETRY_MS = 2000;
+    constexpr int FULL_SCALE_MV = 3300; // Nominal pot supply, not mechanical angle.
+}
+
 // Reserved connector design; no card outputs or power enabled by firmware.
 namespace CardSlotConfig {
     constexpr uint8_t ADDRESS = I2CConfig::SX1509_SECONDARY_ADDRESS;

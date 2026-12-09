@@ -16,6 +16,7 @@ public:
     void drawHome(int selectedItem, const String& status);
     void drawMessage(const String& title, const String& message);
     void drawSystemInfo();
+    void drawPinObserver(const String (&rows)[7], bool initial);
     void drawList(const String& title, const std::vector<String>& items,
                   int selectedItem, const String& footer);
     void updateSelection(int selectedItem);
@@ -33,6 +34,7 @@ private:
     String _lastFooter;
     String _lastHomeStatus;
     std::vector<String> _lastItems;
+    String _lastObserverRows[7];
 
     void drawListRow(int visibleRow, const String& label, bool selected);
     static bool jpegOutput(int16_t x, int16_t y, uint16_t width,

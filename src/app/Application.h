@@ -11,6 +11,7 @@
 #include "config.h"
 #include "camera/CameraService.h"
 #include "app/components/Sx1509Trackball.h"
+#include "app/components/Potentiometer.h"
 #include "wifi/WifiExplorer.h"
 #include "bluetooth/BluetoothService.h"
 
@@ -27,12 +28,16 @@ private:
         HOME, MOUSE_MENU, MOUSE_MODE, MOUSE_SENSITIVITY, KEYBOARD_MENU, KEYBOARD_FILES, IR_MENU, IR_CAPTURE, IR_MULTI_NEXT, IR_REPLAY_LIST, IR_REPLAY_WAIT, IR_RESULT,
         SD_TOOLBOX, SD_BROWSER, SD_INFO, SD_RESULT,
         SD_FORMAT_CONFIRM, SD_DELETE_CONFIRM, IMAGE_VIEWER, WIFI_MODE, WIFI_NETWORK, WIFI_SESSION, BLE_MENU, BLE_PROGRESS, BLE_DEVICES, BLE_CONNECTED,
-        BLE_SERVICES, BLE_CHARACTERISTICS, BLE_ACTION, BLE_HEX, BLE_CONFIRM, BLE_MESSAGE, SYSTEM_INFO, MESSAGE, CAMERA_MENU, CAMERA_PHOTO, CAMERA_QR, CAMERA_RESULT
+        BLE_SERVICES, BLE_CHARACTERISTICS, BLE_ACTION, BLE_HEX, BLE_CONFIRM, BLE_MESSAGE, SYSTEM_INFO, MESSAGE, CAMERA_MENU, CAMERA_PHOTO, CAMERA_QR, CAMERA_RESULT, PIN_OBSERVER
     };
 
     TFTDisplay _display;
     CameraService _camera;
     Sx1509Trackball _trackball;
+    Potentiometer _pot;
+    uint32_t _lastPinObserver = 0;
+    void updatePinObserver();
+    void renderPinObserver(bool initial);
     String _cameraResult;
     bool _cameraHasQr = false;
     uint32_t _lastCameraFrame = 0;

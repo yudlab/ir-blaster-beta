@@ -28,7 +28,7 @@ Target: GOOUUU ESP32-S3-CAM N16R8. Camera restored; trackball uses one SX1509 at
 | Blue | 14 |
 | White | 15 |
 
-Power SX1509 at 3.3 V logic, common ground, and set address straps for 0x3E. Use the trackball's rated supply and 3.3 V-compatible signals. Verify LED polarity and current limiting; use a suitable driver if LED current exceeds expander ratings. Do not connect the old direct trackball wiring to camera pins. Keep GPIO19/20 for USB. IO5-11 remain unused. Direction labels refer to the module silkscreen; existing physical rotation mapping is preserved. BOOT remains available alongside the ball button. LED channels now use the SX1509's linear 8-bit hardware PWM engine.
+Power SX1509 at 3.3 V logic, common ground, and set address straps for 0x3E. Use the trackball's rated supply and 3.3 V-compatible signals. Verify LED polarity and current limiting; use a suitable driver if LED current exceeds expander ratings. Do not connect the old direct trackball wiring to camera pins. Keep GPIO19/20 for USB. IO5 is reserved for the potentiometer switch; IO6-11 remain unused. Direction labels refer to the module silkscreen; existing physical rotation mapping is preserved. BOOT remains available alongside the ball button. LED channels now use the SX1509's linear 8-bit hardware PWM engine.
 
 The SX1509 is sampled in one bank read every 2 ms when the application loop is free. Missing devices are retried every 2 seconds. No GPIO fallback to camera pins. Fast movement can be missed during blocking operations. IR remains native RMT.
 
@@ -53,3 +53,21 @@ Use a dedicated second SX1509 at 0x3F on the same I2C bus. This keeps card remov
 ## Bring-up diagnostics
 
 I2C now starts at 100 kHz and prints the address scan on UART0 (115200 baud). Send uppercase SCAN followed by newline to repeat. SDA GPIO14 and SCL GPIO21 are unchanged. Check both lines idle near 3.3 V, common ground, power and reset high, and address straps (00=0x3E, 01=0x3F, 10=0x70, 11=0x71). Do not share GPIO21 with TFT BL/BLK: connect the backlight to its rated supply independently. TFT RES must be held high externally. TFT displays red, green and blue for 250 ms each on startup before I2C setup. A blank screen despite the colour test is not explained by a missing SX1509. The TFT driver has no MISO readback; software cannot confirm the panel received the commands. Temporarily isolate the expander and disconnect the RGBW drivers when checking wiring. No automatic address reassignment (second address is reserved for the card slot).
+
+## Switched potentiometer and Pin Observer
+
+Home > Pin Observer shows ADS1115 A0 signed raw count, millivolts, nominal 0–100% voltage, SX1509 connectivity, IO5 switch, raw trackball IO0–4 and GPIO0 BOOT. Inputs only; no pin direction changes on reserved native pins, no motor control. Screen refresh is limited to 100 ms and only changed rows redraw. Trackball reads its existing bank A register (including IO5), not an additional I2C transaction. Fast Hall pulses can be missed by the display; it is not a logic analyser. A disconnected ADC is retried every 2 seconds while observing. An open/unwired pot wiper cannot be detected reliably; an open/unwired switch reads OFF.
+
+| Connection | Destination |
+|---|---|
+| Pot outer high | 3.3 V |
+| Pot wiper | ADS1115 A0 |
+| Pot outer low | GND |
+| Switch terminal 1 | Primary SX1509 (0x3E) IO5 |
+| Switch terminal 2 | GND |
+| ADS1115 VDD, GND | 3.3 V, common GND |
+| ADS1115 SDA, SCL | GPIO14, GPIO21 (existing shared bus) |
+| ADS1115 ADDR | GND (0x48) |
+| ADS1115 ALERT/RDY | Unconnected |
+
+The ADS1115 uses continuous conversion at 128 SPS, +/-4.096 V gain, but input voltage must stay within the 0–3.3 V supply rails. 125 uV/count; approximately 26400 counts at 3.3 V. Displayed percentage is voltage ratio, not shaft angle for logarithmic pots. Check outer terminals and wiper with an ohmmeter before wiring. Use 3.3 V logic/pull-ups. No new dependency or native GPIO allocation.

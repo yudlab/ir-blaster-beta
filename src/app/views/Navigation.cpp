@@ -14,7 +14,7 @@ bool Application::isStorageScreen() const {
 void Application::moveSelection(int direction) {
     int count = 1;
     switch (_screen) {
-        case Screen::HOME: count = 9; break;
+        case Screen::HOME: count = 10; break;
         case Screen::BLE_MENU: case Screen::BLE_DEVICES: case Screen::BLE_CONNECTED:
         case Screen::BLE_SERVICES: case Screen::BLE_CHARACTERISTICS: case Screen::BLE_ACTION:
         case Screen::BLE_HEX: case Screen::BLE_CONFIRM: count = bluetoothItemCount(); break;
@@ -89,6 +89,7 @@ void Application::openHomeItem() {
         case 6: openWifi(); return;
         case 7: openBluetooth(); return;
         case 8: _screen = Screen::CAMERA_MENU; _selectedItem = 0; break;
+        case 9: _screen = Screen::PIN_OBSERVER; break;
     }
     render();
 }
@@ -117,6 +118,7 @@ void Application::render() {
             _display.drawHome(_selectedItem, _storage.isMounted() ? "SD card mounted" : "SD card not mounted");
             break;
         case Screen::SYSTEM_INFO: _display.drawSystemInfo(); break;
+        case Screen::PIN_OBSERVER: renderPinObserver(true); break;
         case Screen::MESSAGE: _display.drawMessage(_messageTitle, _messageBody); break;
             default: break;
         }
