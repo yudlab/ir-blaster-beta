@@ -93,20 +93,25 @@ void Application::armInputAfterStartup() {
 }
 
 void Application::updateTrackballLed() {
-    // Non-blocking white LED confirmation: three quick flashes per selection.
-    if (_whiteBlinkRemaining && millis() >= _whiteBlinkNextAt) {
-        _whiteLedOn = !_whiteLedOn;
-        setTrackballLed(3, _whiteLedOn);
-        if (!_whiteLedOn) --_whiteBlinkRemaining;
-        _whiteBlinkNextAt = millis() + 65;
+    const uint32_t now=millis();
+    if (_temporaryTrackballError && static_cast<int32_t>(now-_trackballErrorUntil)>=0) {
+        _temporaryTrackballError=false;
+        setTrackballLed(0,_trackballError);
+    }
+    // Three blue flashes, independent of red error state, no delays.
+    if (_blueBlinkRemaining && static_cast<int32_t>(now-_blueBlinkNextAt)>=0) {
+        _blueLedOn = !_blueLedOn;
+        setTrackballLed(2, _blueLedOn);
+        if (!_blueLedOn) --_blueBlinkRemaining;
+        _blueBlinkNextAt = now + 80;
     }
 }
 
 void Application::confirmSelection() {
-    _whiteBlinkRemaining = 3;
-    _whiteLedOn = true;
-    setTrackballLed(3, true);
-    _whiteBlinkNextAt = millis() + 65;
+    _blueBlinkRemaining = 3;
+    _blueLedOn = true;
+    setTrackballLed(2, true);
+    _blueBlinkNextAt = millis() + 80;
 }
 
 void Application::updateTrackball() {
@@ -342,5 +347,10 @@ void Application::setTrackballLed(int channel, bool on) {
 
 void Application::setTrackballError(bool active) {
     _trackballError = active;
-    setTrackballLed(0, active);
+    setTrackballLed(0, active || _temporaryTrackballError);
+}
+void Application::signalTrackballError() {
+    _temporaryTrackballError=true;
+    _trackballErrorUntil=millis()+2000;
+    setTrackballLed(0,true);
 }

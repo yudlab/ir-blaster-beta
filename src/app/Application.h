@@ -117,6 +117,7 @@ private:
     bool _irMultiple = false;
     String _irFolder, _irRoot, _irCsv;
     bool _irDatabase = false, _irFromStorage = false;
+    char _irBrandLetter = 0;
     size_t _irFolderOffset = 0;
     int _irFolderSelection = 0, _irReturnSelection = 0, _irStorageSelection = 0;
     std::vector<IRDbCommand> _irDbItems;
@@ -152,9 +153,12 @@ private:
     uint8_t _trackballPrevious = 0x0F;
     uint32_t _lastTrackballPoll = 0;
     bool _trackballError = false;
-    uint8_t _whiteBlinkRemaining = 0;
-    bool _whiteLedOn = false;
-    uint32_t _whiteBlinkNextAt = 0;
+    bool _temporaryTrackballError = false;
+    uint32_t _trackballErrorUntil = 0;
+    void signalTrackballError();
+    uint8_t _blueBlinkRemaining = 0;
+    bool _blueLedOn = false;
+    uint32_t _blueBlinkNextAt = 0;
     bool _keyboardIgnoreRelease = false;
     void beginInput();
     void armInputAfterStartup();

@@ -84,3 +84,7 @@ Both photo and QR previews rotate 90 degrees anticlockwise in a centered portrai
 Home > Settings > Trackball sensitivity provides independent Up/Down and Left/Right levels, saved to ESP32 NVS on selection. Defaults retain previous navigation behavior (vertical one pulse; horizontal three pulses). USB mouse sensitivity is independent. Reset defaults restores those levels. No pin assignments change.
 
 Pot direction is inverted by default (`PotConfig::INVERT_PERCENTAGE=true`): the reported level is 100 minus the original percentage for either ADC backend. Raw ADC and millivolt readings, wiring, and switch polarity are unchanged. Set the flag to false to restore the original direction.
+
+## Trackball indicators
+
+SX1509 primary 0x3E IO12 (red): persistent IR initialization error or two-second operational error indication (IR, SD and camera). IO14 (blue): three nonblocking 80 ms flashes per confirmed selection. White/green not used for automatic indication. The existing open-drain LED driver requires external high-side drivers for the active-high trackball LEDs; wiring is unchanged.

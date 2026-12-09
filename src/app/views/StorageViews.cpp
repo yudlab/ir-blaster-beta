@@ -135,6 +135,7 @@ void Application::renderStorage() {
         }
         case Screen::IMAGE_VIEWER:
             if (!_display.drawJpegFromFS(SD_MMC, _viewingImagePath)) {
+                signalTrackballError();
                 _display.drawMessage("IMAGE ERROR", "Could not decode JPEG.\nLong press to return.");
             }
             break;
@@ -289,6 +290,8 @@ void Application::openImageViewer(const String& path) {
 }
 
 void Application::showResult(const String& title, const String& body) {
+    if (title.indexOf("FAILED")>=0 || title.indexOf("NOT READY")>=0 ||
+        body.indexOf("Verify: FAIL")>=0) signalTrackballError();
     _resultReturnScreen = _screen;
     _resultReturnSelection = _selectedItem;
     _resultTitle = title;

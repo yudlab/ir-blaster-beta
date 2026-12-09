@@ -30,6 +30,9 @@ public:
     static bool isRecording(const String& path);
     void listFiles(const String& folder, bool database, std::vector<String>& items,
                    size_t offset, size_t limit, bool& more);
+    void listBrands(const String& folder, char letter, std::vector<String>& items,
+                    size_t offset, size_t limit, bool& more);
+    void listBrandLetters(const String& folder, std::vector<String>& items);
     const String& replayError() const { return _replayError; }
     bool replayFinished() const { return _replayFinished; }
     bool replaySucceeded() const { return _replaySucceeded; }

@@ -13,6 +13,7 @@ void Application::begin() {
     Serial0.printf("[APP] SD mounted: %s\n", _storage.isMounted() ? "yes" : "no");
     _ir.begin();
     if (!_ir.ready()) setTrackballError(true);
+    if (!_storage.isMounted()) signalTrackballError();
     Serial0.println("[IR] Use the on-screen IR menu to save or replay commands.");
     render();
     armInputAfterStartup();

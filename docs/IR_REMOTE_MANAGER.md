@@ -14,3 +14,7 @@ Universal database supports NEC/NEC1/NEC2/NECx1/NECx2 (one full frame per select
 Controls: UP/DOWN navigate; RIGHT select; LEFT back; BOOT/ball double press selects, single press goes back, hold returns Home. No automatic bulk transmission. Successful send indicates local TX success only, not appliance response.
 
 IR RX/TX wiring unchanged (GPIO2/GPIO1). See HARDWARE-PINOUT.md.
+
+## Replay reliability and alphabetical index
+
+Recorded files retain the IRBLASTER1 format. Known protocol metadata is used to regenerate a clean frame, with inferred standard carrier and three frames for Sony SIRC. Unknown/unencodable signals use raw timing data. Legacy recordings can be replayed without rewriting them; trailing zero ticks are removed, invalid internal zero ticks are rejected for raw replay. Capture rejects overflow/truncation and skips short/repeat fragments. Serial0 logs protocol, bits, value, carrier, raw/decoded path and transmission failures. A demodulating receiver does not measure carrier; unknown protocols retain the stored carrier (default 38 kHz). Local transmission is not proof of appliance response. Universal remote first lists present initials A–Z and # for non-letter brands, then sorted brands with 32-item pagination and bounded memory.

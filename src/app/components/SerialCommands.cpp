@@ -18,7 +18,12 @@ void Application::updateSerial() {
                 cmd.toUpperCase();
                 if (cmd == "OFF" || cmd == "TEST") {
                     for (int i = 0; i < 4; ++i) setTrackballLed(i, cmd == "TEST");
-                    if (cmd == "OFF") _trackballError = false;
+                    if (cmd == "OFF") {
+                        _trackballError = false;
+                        _temporaryTrackballError = false;
+                        _blueBlinkRemaining = 0;
+                        _blueLedOn = false;
+                    }
                 } else {
                     // LED R 128 or LED RGBW 32 64 128 0. Reject malformed values.
                     unsigned r,g,b,w;

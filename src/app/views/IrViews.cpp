@@ -13,6 +13,8 @@ String basename(const String& path) { return path.substring(path.lastIndexOf('/'
 }
 
 void Application::showIrResult(const String& title, const String& body) {
+    if (title.indexOf("FAILED")>=0 || title.indexOf("NOT READY")>=0 ||
+        title.indexOf("NOT FOUND")>=0 || title.startsWith("INVALID")) signalTrackballError();
     _messageTitle=title; _messageBody=body; _screen=Screen::IR_RESULT; render();
 }
 void Application::finishIrRecording() {
@@ -43,7 +45,7 @@ void Application::updateIr() {
     }
 }
 void Application::openIrBrowser(const String& root,bool database) {
-    _irFromStorage=false; _irDatabase=database; _irRoot=root; _irFolder=root;
+    _irFromStorage=false; _irDatabase=database; _irRoot=root; _irFolder=root; _irBrandLetter=0;
     _irCsv=""; _irOffset=0; _irReturnSelection=0;
     loadIrRecordings();
 }
@@ -55,6 +57,9 @@ void Application::loadIrRecordings() {
             showIrResult("INVALID IRDB CSV","Expected functionname,protocol,device,subdevice,function");
             return;
         }
+    } else if (_irDatabase && !_irFromStorage && _irFolder==_irRoot) {
+        if (!_irBrandLetter) _ir.listBrandLetters(_irRoot,_irItems);
+        else _ir.listBrands(_irRoot,_irBrandLetter,_irItems,_irOffset,IR_PAGE_SIZE,_irHasMore);
     } else _ir.listFiles(_irFolder,_irDatabase,_irItems,_irOffset,IR_PAGE_SIZE,_irHasMore);
     _screen=Screen::IR_REPLAY_LIST;
     _selectedItem=constrain(_irReturnSelection,0,irItemCount()-1);
@@ -92,7 +97,7 @@ void Application::selectIr() {
     switch (_screen) {
     case Screen::IR_MENU:
         _irMenuSelection=_selectedItem; _irFromStorage=false;
-        _irFolder=""; _irCsv="";
+        _irFolder=""; _irCsv=""; _irBrandLetter=0;
         if (!_storage.isMounted() && !_storage.begin()) {
             showIrResult("SD NOT READY","Insert a working SD card."); return;
         }
@@ -127,6 +132,9 @@ void Application::selectIr() {
             _screen=Screen::IR_REPLAY_WAIT; render(); return;
         }
         String name=_irItems[_selectedItem];
+        if (_irDatabase && !_irFromStorage && _irFolder==_irRoot && !_irBrandLetter) {
+            _irBrandLetter=name[0]; _irOffset=0; _irReturnSelection=0; loadIrRecordings(); return;
+        }
         if (name.endsWith("/")) {
             name.remove(name.length()-1);
             _irFolder=joinPath(_irFolder,name); _irOffset=0; _irReturnSelection=0;
@@ -159,6 +167,13 @@ void Application::backIr() {
             _irOffset=_irFolderOffset; _irReturnSelection=_irFolderSelection;
             loadIrRecordings(); return;
         }
+        if (_irDatabase && !_irFromStorage && _irFolder==_irRoot && _irBrandLetter) {
+            const char previous=_irBrandLetter;
+            _irBrandLetter=0; _irOffset=0; _irReturnSelection=0;
+            _ir.listBrandLetters(_irRoot,_irItems);
+            for (size_t j=0;j<_irItems.size();++j) if(_irItems[j][0]==previous) _irReturnSelection=j;
+            loadIrRecordings(); return;
+        }
         if (_irFolder!=_irRoot) {
             _irFolder=parentPath(_irFolder); _irOffset=0; _irReturnSelection=0;
             loadIrRecordings(); return;
@@ -186,9 +201,12 @@ void Application::renderIr() {
         }
         if (_irOffset>0) labels.push_back("[<] Previous page");
         if (_irHasMore) labels.push_back("[>] Next page");
-        _display.drawList(_irCsv.length()?"REMOTE BUTTONS":(_irDatabase?"UNIVERSAL IR":"RUN IR"),
-            labels,_selectedItem,labels.empty()?String("No matching files / buttons"):
-                (_irCsv.length()?basename(_irCsv):_irFolder));
+        const bool atIndex=_irDatabase && !_irFromStorage && _irFolder==_irRoot && !_irCsv.length();
+        const String title=atIndex?(_irBrandLetter?String("BRANDS - ")+_irBrandLetter:String("SELECT LETTER")):
+            (_irCsv.length()?"REMOTE BUTTONS":(_irDatabase?"UNIVERSAL IR":"RUN IR"));
+        _display.drawList(title,labels,_selectedItem,labels.empty()?String("No matching files / buttons"):
+            (atIndex?String("Select ")+(_irBrandLetter?"manufacturer":"initial letter"):
+                (_irCsv.length()?basename(_irCsv):_irFolder)));
         break;
     }
     case Screen::IR_REPLAY_WAIT: _display.drawMessage("RUN IR","Transmitting..."); break;

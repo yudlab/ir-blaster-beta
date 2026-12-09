@@ -1,6 +1,10 @@
 #include "IRService.h"
 #include <SD_MMC.h>
 #include <cstring>
+#include <strings.h>
+#include <algorithm>
+#include <cstdlib>
+#include <cerrno>
 #include "config.h"
 
 namespace {
@@ -42,11 +46,48 @@ bool readLine(File& file, String& line) {
     return line.length() > 0;
 }
 
+uint32_t protocolCarrier(esp32irpk::IRProtocolID id, uint32_t fallback) {
+    using P=esp32irpk::IRProtocolID;
+    switch(id) {
+        case P::NEC: case P::SAMSUNG32: case P::SAMSUNG36: case P::AEHA: return 38000;
+        case P::SONY12: case P::SONY15: case P::SONY20: return 40000;
+        case P::JVC: return 37900;
+        case P::RC5: case P::RC6_M0_16: case P::RC6_M6_32: return 36000;
+        default: return fallback;
+    }
+}
+bool isSony(esp32irpk::IRProtocolID id) {
+    using P=esp32irpk::IRProtocolID;
+    return id==P::SONY12 || id==P::SONY15 || id==P::SONY20;
+}
+bool knownBits(uint32_t protocol, uint32_t n, uint64_t bits) {
+    if (!n || n>64 || (n<64 && (bits>>n))) return false;
+    using P=esp32irpk::IRProtocolID;
+    switch(static_cast<P>(protocol)) {
+        case P::NEC: return n==32 && uint8_t(bits>>16)==uint8_t(~(bits>>24));
+        case P::SAMSUNG32: return n==32;
+        case P::SAMSUNG36: return n==36;
+        case P::SONY12: return n==12;
+        case P::SONY15: return n==15;
+        case P::SONY20: return n==20;
+        case P::JVC: return n==16;
+        case P::RC5: return n==14;
+        case P::RC6_M0_16: return n==21;
+        case P::RC6_M6_32: return n==36;
+        // AEHA may carry longer or variable payloads: preserve raw waveform.
+        default: return false;
+    }
+}
 bool parseKeyValue(const String& line, const char* key, uint32_t& value) {
     const String prefix = String(key) + "=";
     if (!line.startsWith(prefix)) return false;
-    value = static_cast<uint32_t>(strtoul(line.substring(prefix.length()).c_str(), nullptr, 10));
-    return true;
+    String number=line.substring(prefix.length());
+    if (!number.length()) return false;
+    for (unsigned j=0;j<number.length();++j) if (number[j]<'0'||number[j]>'9') return false;
+    char* end=nullptr; errno=0;
+    unsigned long val=strtoul(number.c_str(),&end,10);
+    if (errno==ERANGE || *end || val>UINT32_MAX) return false;
+    value=static_cast<uint32_t>(val); return true;
 }
 }
 
@@ -109,6 +150,9 @@ bool IRService::captureNext() {
     if (SD_MMC.exists(_capturePath)) return false;
     _captureFinished = false;
     _captureSucceeded = false;
+    // Drain pending data from previous remote presses/replays before arming.
+    esp32irpk::IRReceiveResult<> stale;
+    for (int j=0;j<16 && _rx.read(stale);++j) {}
     _learning = true;
     return true;
 }
@@ -125,8 +169,16 @@ void IRService::finishRecording() {
 
 bool IRService::saveCapture(const esp32irpk::IRReceiveResult<>& result,
                             const String& path) {
-    if (!result.raw.ticks || result.raw.len == 0 || result.raw.len > MAX_CAPTURE_TICKS ||
-        result.truncated() || SD_MMC.exists(path)) return false;
+    if (!result.raw.ticks || result.raw.len < 6 || result.raw.len > MAX_CAPTURE_TICKS ||
+        result.truncated() || result.rmtOverflow() || SD_MMC.exists(path)) return false;
+    const auto* candidate=result.candidate();
+    size_t count=result.raw.len;
+    // Decoder may consume just the first complete frame of a held button.
+    if (candidate && candidate->consumed_len>=6 && candidate->consumed_len<=count)
+        count=candidate->consumed_len;
+    while (count && !result.raw.ticks[count-1]) --count;
+    if (count<6) return false;
+    for (size_t j=0;j<count;++j) if (!result.raw.ticks[j]) return false;
 
     File file = SD_MMC.open(path, FILE_WRITE);
     if (!file) return false;
@@ -136,9 +188,13 @@ bool IRService::saveCapture(const esp32irpk::IRReceiveResult<>& result,
     file.printf("protocol=%u\n", bits ? static_cast<unsigned>(bits->protocol_id) : 0U);
     file.printf("bit_length=%u\n", bits ? bits->bit_length : 0U);
     file.printf("value=%llu\n", static_cast<unsigned long long>(bits ? bits->bits : 0ULL));
-    file.printf("carrier=%lu\n", static_cast<unsigned long>(IRConfig::DEFAULT_CARRIER_HZ));
-    file.printf("ticks=%u\n", static_cast<unsigned>(result.raw.len));
-    for (size_t i = 0; i < result.raw.len; ++i) {
+    const uint32_t carrier=bits ? protocolCarrier(bits->protocol_id,IRConfig::DEFAULT_CARRIER_HZ) : IRConfig::DEFAULT_CARRIER_HZ;
+    file.printf("carrier=%lu\n", static_cast<unsigned long>(carrier));
+    file.printf("ticks=%u\n", static_cast<unsigned>(count));
+    Serial0.printf("[IR] Saved protocol=%u bits=%u carrier=%lu ticks=%u\n",
+        bits?unsigned(bits->protocol_id):0U,bits?unsigned(bits->bit_length):0U,
+        static_cast<unsigned long>(carrier),unsigned(count));
+    for (size_t i = 0; i < count; ++i) {
         if (i) file.print(',');
         file.print(result.raw.ticks[i]);
     }
@@ -156,7 +212,7 @@ void IRService::pollCapture() {
     if (!_rx.read(result)) return;
     if (!_learning) return;
     const auto* bits = result.bits();
-    if (bits && bits->isRepeat()) return;
+    if ((bits && bits->isRepeat()) || result.raw.len<6) return;
     _captureSucceeded = saveCapture(result, _capturePath);
     _captureFinished = true;
     _learning = false;
@@ -197,45 +253,80 @@ void IRService::listRecordings(std::vector<String>& items, size_t offset,
 }
 
 bool IRService::sendFile(const String& path) {
-    File file = SD_MMC.open(path, FILE_READ);
-    if (!file) return false;
+    File file=SD_MMC.open(path,FILE_READ);
+    if (!file) { _replayError="Cannot open recording"; return false; }
     String line;
-    if (!readLine(file, line) || line != "IRBLASTER1") { file.close(); return false; }
-    uint32_t carrier = IRConfig::DEFAULT_CARRIER_HZ, tickCount = 0;
-    for (int i = 0; i < 5; ++i) {
-        if (!readLine(file, line)) { file.close(); return false; }
-        if (parseKeyValue(line, "carrier", carrier)) continue;
-        parseKeyValue(line, "ticks", tickCount);
+    if (!readLine(file,line) || line!="IRBLASTER1") { _replayError="Bad IR header"; return false; }
+    uint32_t carrier=IRConfig::DEFAULT_CARRIER_HZ,tickCount=0,protocol=0,bitLength=0;
+    uint64_t bits=0; bool haveBits=false;
+    for (int j=0;j<5;++j) {
+        if (!readLine(file,line)) { _replayError="Incomplete IR header"; return false; }
+        if (parseKeyValue(line,"carrier",carrier) || parseKeyValue(line,"ticks",tickCount) ||
+            parseKeyValue(line,"protocol",protocol) || parseKeyValue(line,"bit_length",bitLength)) continue;
+        if (line.startsWith("value=")) {
+            String number=line.substring(6);
+            bool digits=number.length()>0;
+            for (unsigned k=0;k<number.length();++k) if(number[k]<'0'||number[k]>'9') digits=false;
+            char* end=nullptr; errno=0;
+            bits=strtoull(number.c_str(),&end,10);
+            haveBits=digits && !*end && errno!=ERANGE;
+        }
     }
-    if (!carrier || !tickCount || tickCount > MAX_CAPTURE_TICKS) {
-        file.close(); return false;
+    if (carrier<20000 || carrier>60000 || !tickCount || tickCount>MAX_CAPTURE_TICKS) {
+        _replayError="Invalid carrier or timing count"; return false;
     }
-
-    // Parse timing values directly from SD, rather than allocate a long CSV line.
     std::vector<uint16_t> ticks;
     ticks.reserve(tickCount);
-    uint32_t value = 0;
-    bool digit = false;
+    uint32_t value=0; bool digit=false;
     while (file.available()) {
-        const int c = file.read();
-        if (c >= '0' && c <= '9') {
-            value = value * 10 + static_cast<unsigned>(c - '0');
-            if (value > 65535) { file.close(); return false; }
-            digit = true;
-        } else if (c == ',' || c == '\r' || c == '\n') {
-            if (!digit || !value || ticks.size() >= tickCount) { file.close(); return false; }
-            ticks.push_back(static_cast<uint16_t>(value));
-            value = 0;
-            digit = false;
-            if (c != ',') break;
-        } else { file.close(); return false; }
+        const int ch=file.read();
+        if (ch>='0' && ch<='9') {
+            value=value*10+unsigned(ch-'0');
+            if (value>65535) { _replayError="Timing out of range"; return false; }
+            digit=true;
+        } else if (ch==',' || ch=='\r' || ch=='\n') {
+            if (!digit || ticks.size()>=tickCount) { _replayError="Malformed timing data"; return false; }
+            ticks.push_back(uint16_t(value)); value=0; digit=false;
+            if (ch!=',') break;
+        } else { _replayError="Invalid timing character"; return false; }
     }
-    if (digit && value && ticks.size() < tickCount)
-        ticks.push_back(static_cast<uint16_t>(value));
+    if (digit && ticks.size()<tickCount) ticks.push_back(uint16_t(value));
     file.close();
-    if (ticks.size() != tickCount) return false;
-    _tx.setCarrierHz(carrier);
-    return _tx.send({ticks.data(), ticks.size()});
+    if (ticks.size()!=tickCount) { _replayError="Timing count mismatch"; return false; }
+    while (!ticks.empty() && ticks.back()==0) ticks.pop_back();
+    bool rawValid=ticks.size()>=6;
+    for (auto tick:ticks) if (!tick) rawValid=false;
+    const auto id=static_cast<esp32irpk::IRProtocolID>(protocol);
+    carrier=protocolCarrier(id,carrier);
+    // Prefer a clean regenerated frame for recognized protocols. Keep raw
+    // fallback for unknown or unencodable formats, without double-sending.
+    uint16_t canonical[134];
+    esp32irpk::IRRawTickBuffer out{canonical,134,0};
+    bool decoded=false;
+    if (haveBits && protocol<=65535 && knownBits(protocol,bitLength,bits)) {
+        esp32irpk::IRDecodedBits frame{};
+        frame.protocol_id=id; frame.bit_length=uint16_t(bitLength); frame.bits=bits;
+        decoded=_tx.encode(frame,out) && out.len>0;
+    }
+    if (!decoded && !rawValid) { _replayError="No usable decoded or raw frame"; return false; }
+    const uint16_t* data=decoded?canonical:ticks.data();
+    size_t len=decoded?out.len:ticks.size();
+    Serial0.printf("[IR] Replay %s: %s protocol=%lu bits=%lu value=%llu carrier=%lu ticks=%u\n",
+        path.c_str(),decoded?"decoded":"raw",static_cast<unsigned long>(protocol),
+        static_cast<unsigned long>(bitLength),static_cast<unsigned long long>(bits),
+        static_cast<unsigned long>(carrier),unsigned(len));
+    if (!_tx.setCarrierHz(carrier)) { _replayError="Carrier setup failed"; return false; }
+    const int frames=decoded && isSony(id)?3:1;
+    uint32_t duration=0;
+    for(size_t j=0;j<len;++j) duration+=uint32_t(data[j])*10U;
+    for(int j=0;j<frames;++j) {
+        if (!_tx.send(esp32irpk::IRRawTickView{data,len},0)) {
+            _replayError="RMT transmit failed"; return false;
+        }
+        if (j+1<frames && duration<45000) delay((45000-duration+999)/1000);
+    }
+    Serial0.println("[IR] Local transmit complete");
+    return true;
 }
 
 bool IRService::beginReplay(const String& name) {
@@ -264,7 +355,7 @@ void IRService::pollReplay() {
         return;
     }
     const String path = _replaySequence ? commandPath(_replayPath, _replayedCount + 1) : _replayPath;
-    if (!sendFile(path)) { _replayError="Invalid IR data or transmitter error"; finishReplay(false); return; }
+    if (!sendFile(path)) { if (!_replayError.length()) _replayError="Invalid IR data or transmitter error"; Serial0.println("[IR] "+_replayError); finishReplay(false); return; }
     ++_replayedCount;
     if (!_replaySequence || !SD_MMC.exists(commandPath(_replayPath, _replayedCount + 1))) {
         finishReplay(true);
@@ -337,4 +428,84 @@ bool IRService::beginDatabaseReplay(const IRDbCommand& command) {
     }
     _dbCommand=command; _toggle=!_toggle; _replayDatabase=true;
     _nextReplayAt=millis(); _replaying=true; return true;
+}
+
+namespace {
+char brandLetter(const String& name) {
+    if (!name.length()) return '#';
+    char ch=name[0];
+    if (ch>='a' && ch<='z') ch-=32;
+    return ch>='A'&&ch<='Z'?ch:'#';
+}
+bool brandLess(const String& a,const String& b) {
+    const int cmp=strcasecmp(a.c_str(),b.c_str());
+    return cmp<0 || (cmp==0 && a.compareTo(b)<0);
+}
+String entryName(File& e) {
+    String name=e.name();
+    const int slash=name.lastIndexOf('/');
+    if (slash>=0) name.remove(0,slash+1);
+    return name;
+}
+}
+
+void IRService::listBrandLetters(const String& folder,std::vector<String>& items) {
+    items.clear();
+    bool present[27]={};
+    File root=SD_MMC.open(folder);
+    if (!root || !root.isDirectory()) return;
+    unsigned scanned=0;
+    for(File e=root.openNextFile();e;e=root.openNextFile()) {
+        if(e.isDirectory()) {
+            String name=entryName(e);
+            if(name.length() && name[0]!='.') {
+                char ch=brandLetter(name);
+                present[ch=='#'?26:ch-'A']=true;
+            }
+        }
+        e.close();
+        if ((++scanned&15)==0) yield();
+    }
+    for(int j=0;j<27;++j) if(present[j]) items.push_back(String(char(j==26?'#':'A'+j)));
+}
+
+void IRService::listBrands(const String& folder,char letter,std::vector<String>& items,
+                          size_t offset,size_t limit,bool& more) {
+    items.clear(); more=false;
+    if (!limit) return;
+    // Bounded selection: keep at most one page plus lookahead, even if the
+    // directory contains thousands of manufacturers. Rescan for later pages.
+    String after;
+    size_t skip=offset;
+    while (true) {
+        std::vector<String> page;
+        const size_t cap=limit+1;
+        File root=SD_MMC.open(folder);
+        if (!root || !root.isDirectory()) return;
+        unsigned scanned=0;
+        for(File e=root.openNextFile();e;e=root.openNextFile()) {
+            bool dir=e.isDirectory();
+            String name=entryName(e); e.close();
+            if(dir && name.length() && name[0]!='.' && brandLetter(name)==letter) {
+                name+="/";
+                if (!after.length() || brandLess(after,name)) {
+                    auto pos=std::lower_bound(page.begin(),page.end(),name,brandLess);
+                    if (page.size()<cap || pos!=page.end()) {
+                        page.insert(pos,name);
+                        if(page.size()>cap) page.pop_back();
+                    }
+                }
+            }
+            if ((++scanned&15)==0) yield();
+        }
+        root.close();
+        if (skip>=limit) {
+            if(page.size()<=limit) return;
+            after=page[limit-1]; skip-=limit; continue;
+        }
+        if(skip>=page.size()) return;
+        for(size_t j=skip;j<page.size() && items.size()<limit;++j) items.push_back(page[j]);
+        more=page.size()>skip+items.size();
+        return;
+    }
 }

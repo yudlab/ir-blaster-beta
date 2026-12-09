@@ -27,6 +27,7 @@ void Application::selectCamera() {
         _cameraHasQr = false;
         _display.drawMessage("CAMERA", "Initialising camera...");
         if (!_camera.begin(qr)) {
+            signalTrackballError();
             _cameraResult = "Camera init failed. Check PSRAM and camera cable. See serial log.";
             _screen = Screen::CAMERA_RESULT;
         } else {
@@ -46,6 +47,7 @@ void Application::selectCamera() {
                 _cameraHasQr = false;
                 _cameraResult = "Saved: " + path;
             } else {
+                signalTrackballError();
                 _cameraResult = "Save failed. Check SD and press ball to retry.\n" + _camera.qrPreview();
             }
             render();
@@ -88,6 +90,7 @@ bool Application::cameraBallAction() const {
 void Application::captureCameraPhoto() {
     String path;
     const bool ok = _camera.savePhoto(_storage, path);
+    if (!ok) signalTrackballError();
     _cameraStatus = ok ? String("Saved: ") + path : "Capture failed - retry / check SD";
     _cameraStatusAt = millis();
     _display.drawCameraStatus(_cameraStatus);
