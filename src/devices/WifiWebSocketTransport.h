@@ -14,7 +14,10 @@ private:
     WebSocketsClient socket_;
     Handler handler_;
     bool active_=false, socketStarted_=false, connected_=false;
-    bool failed_=false;
+    bool failed_=false, scanning_=false, eventRegistered_=false;
+    size_t wifiEventId_=0;
+    int lastWifiStatus_=-1;
+    void join();
     uint32_t started_=0;
     const char* error_="";
     void fail(const char* reason);
