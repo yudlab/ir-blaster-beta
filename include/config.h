@@ -86,6 +86,7 @@ namespace TrackballConfig {
 // Switched potentiometer: native ADC by default; optional external ADC.
 namespace PotConfig {
     constexpr bool USE_EXTERNAL_ADC = false;
+    constexpr bool INVERT_PERCENTAGE = true; // Reverse knob direction; raw ADC stays physical.
     constexpr int PIN_ADC = 3; // ADC1_CH2; verify STRAP_JTAG_SEL=0 before wiring.
     constexpr uint8_t ADC_ADDRESS = 0x48; // ADS1115 ADDR tied to GND.
     constexpr int PIN_SWITCH = 5; // Primary SX1509 IO5, active LOW.

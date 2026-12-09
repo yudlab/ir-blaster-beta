@@ -87,8 +87,12 @@ int Potentiometer::millivolts() const {
 }
 
 int Potentiometer::percentage() const {
-    if (!PotConfig::USE_EXTERNAL_ADC)
-        return (int32_t(constrain(int(_raw), 0, 4095)) * 100 + 2047) / 4095;
-    const int mv = constrain(millivolts(), 0, PotConfig::FULL_SCALE_MV);
-    return (mv * 100 + PotConfig::FULL_SCALE_MV / 2) / PotConfig::FULL_SCALE_MV;
+    int percent;
+    if (!PotConfig::USE_EXTERNAL_ADC) {
+        percent = (int32_t(constrain(int(_raw), 0, 4095)) * 100 + 2047) / 4095;
+    } else {
+        const int mv = constrain(millivolts(), 0, PotConfig::FULL_SCALE_MV);
+        percent = (mv * 100 + PotConfig::FULL_SCALE_MV / 2) / PotConfig::FULL_SCALE_MV;
+    }
+    return PotConfig::INVERT_PERCENTAGE ? 100 - percent : percent;
 }

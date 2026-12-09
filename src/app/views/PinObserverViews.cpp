@@ -27,7 +27,8 @@ void Application::renderPinObserver(bool initial) {
     }
     if (_pot.valid()) {
         rows[1] = String("ADC raw: ") + _pot.raw() + "  " + _pot.millivolts() + " mV";
-        rows[2] = String("POT level: ") + _pot.percentage() + (PotConfig::USE_EXTERNAL_ADC ? "% (voltage)" : "% (ADC scale)");
+        rows[2] = String("POT level: ") + _pot.percentage() + (PotConfig::INVERT_PERCENTAGE ? "% (reversed)" :
+            (PotConfig::USE_EXTERNAL_ADC ? "% (voltage)" : "% (ADC scale)"));
     } else {
         rows[1] = "ADC raw: --    Voltage: --";
         rows[2] = "POT level: --";
