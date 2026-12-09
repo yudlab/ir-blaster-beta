@@ -212,8 +212,7 @@ void Application::renderDevice() {
     if(_screen==Screen::DEVICE_SETTINGS) {
         std::vector<String> items;
         for(unsigned minimum=0;minimum<=100;minimum+=BtsConfig::MinimumStep) {
-            items.push_back(String("Minimum ")+String(minimum)+" / Max "+String(minimum+100)+
-                " (PWM "+String(MotorScale::duty(0,minimum,100))+"%)");
+            items.push_back(String("Min ")+String(minimum)+"% / Max "+String(MotorScale::fullScale(minimum))+"%");
         }
         _display.drawList("MINIMUM SPEED",items,_selectedItem,
             _motorNote.length()?_motorNote:"Select to save; motor stays stopped"); return;
@@ -246,11 +245,9 @@ void Application::drawMotorStatus() {
     const unsigned minimum=profile?_motorProfile.minimum():_motorMinimum;
     const unsigned raw=profile?_motorProfile.value():unsigned(_pot.percentage());
     const bool legacy=profile && _motorProfile.legacy();
-    const unsigned level=legacy?(raw<30?30:raw):minimum+raw;
-    const unsigned top=legacy?100:minimum+100;
-    String first=String("Pot ")+pot+" L "+
-        String(_motorDevice.state()==State::Running?level:0)+"/"+String(top)+
-        " PWM "+String(st.actual)+"%";
+    const bool running=_motorDevice.state()==State::Running && motorInputsValid() && _pot.percentage()>0;
+    const unsigned level=running?MotorScale::level(raw,minimum,legacy):0;
+    String first=String("Pot ")+pot+" Level "+String(level)+"% PWM "+String(st.actual)+"%";
     String second=_motorNote.length()?_motorNote:_motorDevice.message();
     if(_motorSavePending) second="Disarming before saving";
     else if(mode==Mode::Recording || mode==Mode::Playing) {
