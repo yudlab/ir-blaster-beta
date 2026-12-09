@@ -23,10 +23,12 @@ void Application::selectWifi() {
     if (_screen == Screen::WIFI_MODE && _selectedItem == 1) {
         _screen = Screen::WIFI_NETWORK;
         _selectedItem = 0;
+        for(size_t i=0;i<_wifi.savedNetworkCount();++i)
+            if(_wifi.networkSsid(i)==_wifi.savedSsid()) { _selectedItem=int(i); break; }
     } else if (_screen == Screen::WIFI_MODE || _screen == Screen::WIFI_NETWORK) {
         const bool hotspot = _screen == Screen::WIFI_MODE;
         if (hotspot) _wifi.startHotspot();
-        else if (_wifi.hasSavedNetwork() && _selectedItem == 0) _wifi.startSavedNetwork();
+        else if (size_t(_selectedItem) < _wifi.savedNetworkCount()) _wifi.startSavedNetwork(size_t(_selectedItem));
         else _wifi.startHotspot(true);
         _screen = Screen::WIFI_SESSION;
         _lastWifiState = _wifi.state();
@@ -43,8 +45,12 @@ void Application::backWifi() {
         return;
     }
     _wifi.stop();
-    _screen = Screen::WIFI_MODE;
-    _selectedItem = _wifi.lastMode() == "network" ? 1 : 0;
+    if (_screen == Screen::WIFI_NETWORK) {
+        _screen=Screen::WIFI_MODE; _selectedItem=1;
+    } else {
+        _screen=Screen::WIFI_MODE;
+        _selectedItem=_wifi.lastMode()=="network"?1:0;
+    }
     render();
 }
 
@@ -59,14 +65,16 @@ void Application::updateWifi() {
 void Application::renderWifi() {
     if (_screen == Screen::WIFI_MODE) {
         _display.drawList("WI-FI EXPLORER", {"ESP Hotspot", "Connect to network"},
-                          _selectedItem, "Choose connection every time");
+                          _selectedItem, _wifi.settingsSaved()?"Choose connection every time":"SD settings unavailable / corrupt");
         return;
     }
     if (_screen == Screen::WIFI_NETWORK) {
         std::vector<String> options;
-        if (_wifi.hasSavedNetwork()) options.push_back("Saved: " + _wifi.savedSsid());
-        options.emplace_back("Set up new network");
-        _display.drawList("WI-FI NETWORK", options, _selectedItem, "2.4 GHz Wi-Fi");
+        for(size_t i=0;i<_wifi.savedNetworkCount();++i)
+            options.push_back(String("Saved: ")+_wifi.networkSsid(i));
+        options.emplace_back("Set up / update network");
+        _display.drawList("WI-FI NETWORK", options, _selectedItem,
+            String(_wifi.savedNetworkCount())+" saved / 32; 2.4 GHz Wi-Fi");
         return;
     }
     using State = WifiExplorer::State;

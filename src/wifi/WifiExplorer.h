@@ -4,21 +4,23 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include "storage/StorageManager.h"
+#include "WifiSettings.h"
 
 class WifiExplorer {
 public:
     enum class State { Off, Connecting, Hotspot, Setup, Network, Error };
-    explicit WifiExplorer(StorageManager& storage) : _storage(storage) {}
+    explicit WifiExplorer(StorageManager& storage) : _storage(storage), _settings(storage) {}
     void loadSettings();
     bool startHotspot(bool setupOnly = false);
-    bool startSavedNetwork();
+    bool startSavedNetwork(size_t index);
     void update();
     void stop();
 
     State state() const { return _state; }
-    bool hasSavedNetwork() const { return _ssid.length() > 0; }
-    const String& savedSsid() const { return _ssid; }
-    const String& lastMode() const { return _lastMode; }
+    size_t savedNetworkCount() const { return _settings.profiles().size(); }
+    const String& networkSsid(size_t index) const { return _settings.profiles()[index].ssid; }
+    const String& savedSsid() const { return _settings.lastSsid(); }
+    const String& lastMode() const { return _settings.lastMode(); }
     const String& hotspotName() const { return _apName; }
     const String& sessionPassword() const { return _sessionPassword; }
     const String& error() const { return _error; }
@@ -27,18 +29,17 @@ public:
 
 private:
     StorageManager& _storage;
+    WifiSettings _settings;
     WebServer _server{80};
     State _state = State::Off;
     bool _routesReady = false, _serverRunning = false;
     bool _settingsSaved = true, _pendingNetwork = false;
     uint32_t _connectStarted = 0, _switchAt = 0;
-    String _ssid, _networkPassword, _lastMode, _apName, _sessionPassword, _error;
+    String _apName, _sessionPassword, _error;
     String _pendingSsid, _pendingPassword;
-    bool _newNetwork = false;
 
     void newSession();
     bool startNetwork(const String& ssid, const String& password);
-    bool saveSettings();
     void fail(const String& message);
     void startServer();
     void stopServer();

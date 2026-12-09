@@ -25,7 +25,7 @@ void Application::moveSelection(int direction) {
         case Screen::BLE_HEX: case Screen::BLE_CONFIRM: count = bluetoothItemCount(); break;
         case Screen::CAMERA_MENU: count = 2; break;
         case Screen::WIFI_MODE: count = 2; break;
-        case Screen::WIFI_NETWORK: count = _wifi.hasSavedNetwork() ? 2 : 1; break;
+        case Screen::WIFI_NETWORK: count = int(_wifi.savedNetworkCount()) + 1; break;
         case Screen::MOUSE_MENU: count = 2; break;
         case Screen::MOUSE_SENSITIVITY: count = UsbHid::SENSITIVITY_LEVELS; break;
         case Screen::KEYBOARD_MENU: count = 2; break;

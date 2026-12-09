@@ -209,6 +209,9 @@ void WifiExplorer::configureNetwork() {
         !validCredential(password)) {
         _server.send(400, "text/plain", "Enter a valid SSID and WPA password (8-63 characters) or leave password empty."); return;
     }
+    if (!_settings.canStore(ssid)) {
+        _server.send(409, "text/plain", "Saved networks are full (32). Existing SSIDs can still be updated."); return;
+    }
     _pendingSsid = ssid;
     _pendingPassword = password;
     _pendingNetwork = true;
