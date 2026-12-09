@@ -7,7 +7,7 @@
 #define BTS7960_WIFI_PASSWORD ""
 #endif
 namespace BtsConfig {
-constexpr char Ssid[]="BTS7960-Motor";
+constexpr char Ssid[]="BTS7960-Mot";
 constexpr char Password[]=BTS7960_WIFI_PASSWORD;
 constexpr char Host[]="192.168.4.1";
 constexpr uint16_t Port=81;
