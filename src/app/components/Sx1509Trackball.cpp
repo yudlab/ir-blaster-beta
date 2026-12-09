@@ -92,6 +92,8 @@ bool Sx1509Trackball::configure() {
 }
 bool Sx1509Trackball::begin() {
     _sampleValid=false;
+    _potSwitch.reset();
+    _rawInputs=0xFF;
     _lastAttempt=millis();
     Wire.beginTransmission(TrackballConfig::ADDRESS);
     const uint8_t status = Wire.endTransmission();
@@ -109,6 +111,7 @@ bool Sx1509Trackball::begin() {
 void Sx1509Trackball::offline() {
     if(_ready) Serial0.println("[SX1509] Trackball disconnected");
     _ready=false; _sampleValid=false; _lastAttempt=millis();
+    _potSwitch.reset(); _rawInputs=0xFF;
 }
 bool Sx1509Trackball::sample(uint8_t& levels,bool& buttonHigh,uint32_t now) {
     if(!_ready) {
@@ -119,6 +122,10 @@ bool Sx1509Trackball::sample(uint8_t& levels,bool& buttonHigh,uint32_t now) {
     if(!readReg(DATA_A,raw)){offline();return false;}
     _rawInputs=raw;
     _sampleValid=true;
+    if(_potSwitch.update(rawPotSwitchHigh(),now,PotConfig::SWITCH_ON_DEBOUNCE_MS,
+        PotConfig::SWITCH_OFF_DEBOUNCE_MS,PotConfig::SWITCH_MAX_SAMPLE_GAP_MS)) {
+        Serial0.printf("[POT] Debounced switch %s\n",_potSwitch.high()?"OFF":"ON");
+    }
     levels=((raw&bankBit(TrackballConfig::PIN_UP))?1:0)|
         ((raw&bankBit(TrackballConfig::PIN_DOWN))?2:0)|
         ((raw&bankBit(TrackballConfig::PIN_LEFT))?4:0)|

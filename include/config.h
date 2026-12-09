@@ -90,6 +90,9 @@ namespace PotConfig {
     constexpr int PIN_ADC = 3; // ADC1_CH2; verify STRAP_JTAG_SEL=0 before wiring.
     constexpr uint8_t ADC_ADDRESS = 0x48; // ADS1115 ADDR tied to GND.
     constexpr int PIN_SWITCH = 5; // Primary SX1509 IO5, active LOW.
+    constexpr uint32_t SWITCH_ON_DEBOUNCE_MS = 100;
+    constexpr uint32_t SWITCH_OFF_DEBOUNCE_MS = 50; // Keep intentional stop prompt.
+    constexpr uint32_t SWITCH_MAX_SAMPLE_GAP_MS = 50; // Do not count unobserved time as stable.
     constexpr uint32_t SAMPLE_MS = 100;
     constexpr uint32_t RETRY_MS = 2000;
     constexpr int FULL_SCALE_MV = 3300; // Nominal pot supply, not mechanical angle.

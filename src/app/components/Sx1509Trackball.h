@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include "config.h"
+#include "PotSwitchDebounce.h"
 class Sx1509Trackball {
 public:
     bool begin();
@@ -11,11 +12,13 @@ public:
     void allOff();
     bool inputsReady() const { return _ready && _sampleValid; }
     uint8_t rawInputs() const { return _rawInputs; }
-    bool potSwitchHigh() const { return (_rawInputs & (1U << PotConfig::PIN_SWITCH)) != 0; }
+    bool potSwitchHigh() const { return !inputsReady() || _potSwitch.high(); }
+    bool rawPotSwitchHigh() const { return (_rawInputs & (1U << PotConfig::PIN_SWITCH)) != 0; }
 private:
     bool _ready = false;
     bool _sampleValid = false;
     uint8_t _rawInputs = 0xFF;
+    PotSwitchDebounce _potSwitch;
     uint32_t _lastAttempt = 0;
     uint8_t _brightness[4] = {0, 0, 0, 0};
     bool configure();
