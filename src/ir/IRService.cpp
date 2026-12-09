@@ -1,5 +1,6 @@
 #include "IRService.h"
 #include <SD_MMC.h>
+#include <cstring>
 #include "config.h"
 
 namespace {
@@ -30,7 +31,13 @@ bool validName(const String& name, bool sequence) {
 }
 
 bool readLine(File& file, String& line) {
-    line = file.readStringUntil('\n');
+    line = "";
+    while (file.available()) {
+        const int ch = file.read();
+        if (ch == '\n') break;
+        if (ch < 0 || line.length() >= 96) return false;
+        line += char(ch);
+    }
     line.trim();
     return line.length() > 0;
 }
@@ -174,8 +181,7 @@ void IRService::listRecordings(std::vector<String>& items, size_t offset,
         const int slash = name.lastIndexOf('/');
         if (slash >= 0) name.remove(0, slash + 1);
         entry.close();
-        if (validName(name, sequence) &&
-            (!sequence || SD_MMC.exists(commandPath(String(ROOT) + "/" + name, 1)))) {
+        if (sequence || isRecording(String(ROOT) + "/" + name)) {
             if (seen++ >= offset) {
                 if (items.size() >= limit) {
                     if (hasMore) *hasMore = true;
@@ -237,13 +243,8 @@ bool IRService::beginReplay(const String& name) {
     _replayedCount = 0;
     _replayFinished = false;
     _replaySucceeded = false;
-    _replaySequence = validName(name, true);
-    if (!_ready || !ensureStorage() || (!_replaySequence && !validName(name, false))) return false;
-    _replayPath = String(ROOT) + "/" + name;
-    if (!SD_MMC.exists(_replaySequence ? commandPath(_replayPath, 1) : _replayPath)) return false;
-    _nextReplayAt = millis();
-    _replaying = true;
-    return true;
+    if (name.indexOf('/')>=0) return false;
+    return beginReplayPath(String(ROOT) + "/" + name);
 }
 
 void IRService::finishReplay(bool succeeded) {
@@ -254,9 +255,16 @@ void IRService::finishReplay(bool succeeded) {
 
 void IRService::pollReplay() {
     if (!_replaying || static_cast<int32_t>(millis() - _nextReplayAt) < 0) return;
-    if (!SD_MMC.cardType()) { finishReplay(false); return; }
+    if (!SD_MMC.cardType()) { _replayError="SD card unavailable"; finishReplay(false); return; }
+    if (_replayDatabase) {
+        const bool ok=IRDatabase::send(_tx,_dbCommand,_toggle);
+        if (ok) ++_replayedCount;
+        else _replayError="Database transmit failed";
+        finishReplay(ok);
+        return;
+    }
     const String path = _replaySequence ? commandPath(_replayPath, _replayedCount + 1) : _replayPath;
-    if (!sendFile(path)) { finishReplay(false); return; }
+    if (!sendFile(path)) { _replayError="Invalid IR data or transmitter error"; finishReplay(false); return; }
     ++_replayedCount;
     if (!_replaySequence || !SD_MMC.exists(commandPath(_replayPath, _replayedCount + 1))) {
         finishReplay(true);
@@ -268,6 +276,7 @@ void IRService::pollReplay() {
 void IRService::cancel() {
     finishRecording();
     _replaying = false;
+    _replayDatabase = false;
     _replayFinished = false;
 }
 
@@ -275,4 +284,57 @@ void IRService::poll() {
     if (!_ready) return;
     pollCapture();
     pollReplay();
+}
+
+bool IRService::isRecording(const String& path) {
+    File f=SD_MMC.open(path,FILE_READ);
+    if (!f || f.isDirectory()) return false;
+    char magic[10]={};
+    if (f.read(reinterpret_cast<uint8_t*>(magic),10)!=10) return false;
+    return memcmp(magic,"IRBLASTER1",10)==0 && (f.peek()=='\r' || f.peek()=='\n');
+}
+
+void IRService::listFiles(const String& folder, bool database, std::vector<String>& items,
+                          size_t offset, size_t limit, bool& more) {
+    items.clear(); more=false;
+    File root=SD_MMC.open(folder);
+    if (!root || !root.isDirectory()) return;
+    size_t seen=0, scanned=0;
+    for (File e=root.openNextFile();e;e=root.openNextFile()) {
+        const bool dir=e.isDirectory();
+        String name=e.name();
+        int slash=name.lastIndexOf('/');
+        if (slash>=0) name.remove(0,slash+1);
+        e.close();
+        if (!name.length() || name[0]=='.') continue;
+        const String path=(folder=="/" ? String("/") : folder+"/")+name;
+        String lower=name; lower.toLowerCase();
+        // Only inspect raw headers outside database browsing. Never load a tree into RAM.
+        if (dir || (database ? lower.endsWith(".csv") : isRecording(path))) {
+            if (seen++>=offset) {
+                if (items.size()>=limit) { more=true; break; }
+                items.push_back(dir ? name+"/" : name);
+            }
+        }
+        if ((++scanned&15)==0) yield();
+    }
+}
+
+bool IRService::beginReplayPath(const String& path) {
+    cancel(); _replayError=""; _replayedCount=0; _replaySucceeded=false;
+    _replaySequence=false;
+    if (!_ready || !SD_MMC.cardType() || !isRecording(path)) {
+        _replayError="Not an IRBLASTER1 file or IR/SD unavailable"; return false;
+    }
+    _replayPath=path; _nextReplayAt=millis(); _replaying=true;
+    return true;
+}
+bool IRService::beginDatabaseReplay(const IRDbCommand& command) {
+    cancel(); _replayError=""; _replayedCount=0; _replaySucceeded=false;
+    if (!_ready || !IRDatabase::supported(command)) {
+        _replayError="Unsupported protocol or IR not ready: "+command.protocol;
+        return false;
+    }
+    _dbCommand=command; _toggle=!_toggle; _replayDatabase=true;
+    _nextReplayAt=millis(); _replaying=true; return true;
 }

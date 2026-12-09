@@ -4,6 +4,7 @@
 #include <FS.h>
 #include <vector>
 #include <ESP32IRPulseKit.h>
+#include "IRDatabase.h"
 
 // Raw IR capture and replay. Each operation advances from poll().
 class IRService {
@@ -24,6 +25,12 @@ public:
     void listRecordings(std::vector<String>& items, size_t offset,
                         size_t limit, bool* hasMore);
     bool beginReplay(const String& name);
+    bool beginReplayPath(const String& path);
+    bool beginDatabaseReplay(const IRDbCommand& command);
+    static bool isRecording(const String& path);
+    void listFiles(const String& folder, bool database, std::vector<String>& items,
+                   size_t offset, size_t limit, bool& more);
+    const String& replayError() const { return _replayError; }
     bool replayFinished() const { return _replayFinished; }
     bool replaySucceeded() const { return _replaySucceeded; }
     unsigned replayedCount() const { return _replayedCount; }
@@ -45,6 +52,10 @@ private:
 
     bool _replaying = false;
     bool _replaySequence = false;
+    bool _replayDatabase = false;
+    bool _toggle = false;
+    IRDbCommand _dbCommand;
+    String _replayError;
     bool _replayFinished = false;
     bool _replaySucceeded = false;
     String _replayPath;

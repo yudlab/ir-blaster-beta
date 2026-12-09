@@ -1,171 +1,198 @@
 #include "app/Application.h"
+#include <SD_MMC.h>
+
+namespace {
+String joinPath(const String& folder,const String& name) {
+    return (folder=="/" ? String("/") : folder+"/")+name;
+}
+String parentPath(const String& path) {
+    const int p=path.lastIndexOf('/');
+    return p<=0 ? String("/") : path.substring(0,p);
+}
+String basename(const String& path) { return path.substring(path.lastIndexOf('/')+1); }
+}
 
 void Application::showIrResult(const String& title, const String& body) {
-    _messageTitle = title;
-    _messageBody = body;
-    _screen = Screen::IR_RESULT;
-    _selectedItem = 0;
-    render();
+    _messageTitle=title; _messageBody=body; _screen=Screen::IR_RESULT; render();
 }
-
 void Application::finishIrRecording() {
-    const unsigned count = _ir.capturedCount();
-    const String name = _ir.recordingName();
+    const unsigned count=_ir.capturedCount();
+    const String name=_ir.recordingName();
     _ir.finishRecording();
-    showIrResult(count ? "IR SAVED" : "NOTHING SAVED",
-                 count ? name + "\nCommands: " + String(count) : String("No command captured."));
+    showIrResult(count?"IR COPIED":"NOTHING SAVED", count ?
+        String("/IR/commands/")+name+"\nSelect or back to continue." : "No command captured.");
 }
-
 void Application::updateIr() {
     _ir.poll();
-    if (_screen == Screen::IR_CAPTURE && _ir.captureFinished()) {
-        if (_irMultiple) {
-            _screen = Screen::IR_MULTI_NEXT;
-            _selectedItem = 0;
-            render();
-        } else if (_ir.captureSucceeded()) {
-            finishIrRecording();
-        } else {
-            _ir.finishRecording();
-            showIrResult("SAVE FAILED", "Check receiver and SD card. Try again.");
-        }
+    if (_screen==Screen::IR_CAPTURE && _ir.captureFinished()) {
+        if (_ir.captureSucceeded()) finishIrRecording();
+        else { _ir.finishRecording(); showIrResult("COPY FAILED","Check SD and receiver; try again."); }
     }
-    if (_screen == Screen::IR_REPLAY_WAIT && _ir.replayFinished()) {
-        showIrResult(_ir.replaySucceeded() ? "REPLAY COMPLETE" : "REPLAY FAILED",
-                     String("Commands transmitted: ") + String(_ir.replayedCount()));
+    if (_screen==Screen::IR_REPLAY_WAIT && _ir.replayFinished()) {
+        if (_ir.replaySucceeded()) {
+            Serial0.println("[IR] Command transmitted");
+            // Immediately return to the same button so another select repeats it.
+            if (_irFromStorage && !_irCsv.length()) returnIrList();
+            else {
+                _ir.cancel();
+                _screen=Screen::IR_REPLAY_LIST;
+                _selectedItem=constrain(_irReturnSelection,0,irItemCount()-1);
+                render(); // Keep cached page: avoid rescanning SD after each button.
+            }
+        } else showIrResult("RUN FAILED",_ir.replayError());
     }
 }
-
+void Application::openIrBrowser(const String& root,bool database) {
+    _irFromStorage=false; _irDatabase=database; _irRoot=root; _irFolder=root;
+    _irCsv=""; _irOffset=0; _irReturnSelection=0;
+    loadIrRecordings();
+}
 void Application::loadIrRecordings() {
-    _ir.listRecordings(_irItems, _irOffset, IR_PAGE_SIZE, &_irHasMore);
-    _screen = Screen::IR_REPLAY_LIST;
-    _selectedItem = 0;
+    _irItems.clear(); _irDbItems.clear(); _irHasMore=false;
+    if (_irCsv.length()) {
+        if (!IRDatabase::list(_irCsv,_irOffset,IR_PAGE_SIZE,_irDbItems,_irHasMore)) {
+            _irCsv=""; _irOffset=_irFolderOffset; _irReturnSelection=_irFolderSelection;
+            showIrResult("INVALID IRDB CSV","Expected functionname,protocol,device,subdevice,function");
+            return;
+        }
+    } else _ir.listFiles(_irFolder,_irDatabase,_irItems,_irOffset,IR_PAGE_SIZE,_irHasMore);
+    _screen=Screen::IR_REPLAY_LIST;
+    _selectedItem=constrain(_irReturnSelection,0,irItemCount()-1);
     render();
 }
-
 int Application::irItemCount() const {
-    const int count = static_cast<int>(_irItems.size()) +
-        (_irOffset > 0 ? 1 : 0) + (_irHasMore ? 1 : 0);
-    return count ? count : 1;
+    const int count=(_irCsv.length() ? _irDbItems.size() : _irItems.size())+
+        (_irOffset>0?1:0)+(_irHasMore?1:0);
+    return count?count:1;
 }
-
+void Application::startIrReplay(const String& path) {
+    if (!_ir.beginReplayPath(path)) { showIrResult("RUN FAILED",_ir.replayError()); return; }
+    _screen=Screen::IR_REPLAY_WAIT; render();
+}
+void Application::openIrFileFromStorage(const String& path,bool csv) {
+    _irFromStorage=true; _irStorageSelection=_selectedItem;
+    _irDatabase=csv; _irRoot=parentPath(path); _irFolder=_irRoot;
+    _irCsv=csv?path:String(); _irOffset=0; _irFolderOffset=0;
+    _irReturnSelection=0; _irFolderSelection=0;
+    if (csv) loadIrRecordings();
+    else startIrReplay(path);
+}
+void Application::returnIrList() {
+    _ir.cancel();
+    if (_irFromStorage && !_irCsv.length()) {
+        _irFromStorage=false; _screen=Screen::SD_BROWSER;
+        _selectedItem=_irStorageSelection; refreshDirectory(); render(); return;
+    }
+    if (_irMenuSelection==0 && !_irFromStorage && !_irCsv.length() && !_irFolder.length()) {
+        _screen=Screen::IR_MENU; _selectedItem=0; render(); return;
+    }
+    loadIrRecordings();
+}
 void Application::selectIr() {
     switch (_screen) {
-        case Screen::IR_MENU:
-            _irMenuSelection = _selectedItem;
-            if (!_storage.isMounted() && !_storage.begin()) {
-                showIrResult("SD NOT READY", "Insert a working SD card.");
-                return;
-            }
-            if (_selectedItem == 2) {
-                _irOffset = 0;
-                loadIrRecordings();
-                return;
-            }
-            _irMultiple = _selectedItem == 1;
-            if (!_ir.beginRecording(_irMultiple)) {
-                showIrResult("IR NOT READY", "Check receiver and SD card.");
-                return;
-            }
-            _screen = Screen::IR_CAPTURE;
-            _selectedItem = 0;
-            render();
-            return;
-        case Screen::IR_MULTI_NEXT:
-            if (_selectedItem == 1) {
-                finishIrRecording();
-            } else if (_ir.captureNext()) {
-                _screen = Screen::IR_CAPTURE;
-                _selectedItem = 0;
-                render();
-            } else {
-                _ir.finishRecording();
-                showIrResult("CAPTURE UNAVAILABLE", "Previous captures remain saved.");
-            }
-            return;
-        case Screen::IR_REPLAY_LIST: {
-            const int count = static_cast<int>(_irItems.size());
-            if (_irOffset > 0 && _selectedItem == count) {
-                _irOffset = _irOffset >= IR_PAGE_SIZE ? _irOffset - IR_PAGE_SIZE : 0;
-                loadIrRecordings();
-            } else if (_irHasMore && _selectedItem == count + (_irOffset > 0 ? 1 : 0)) {
-                _irOffset += IR_PAGE_SIZE;
-                loadIrRecordings();
-            } else if (_selectedItem >= 0 && _selectedItem < count) {
-                if (!_ir.beginReplay(_irItems[_selectedItem])) {
-                    showIrResult("REPLAY FAILED", "Could not open recording or IR not ready.");
-                    return;
-                }
-                _screen = Screen::IR_REPLAY_WAIT;
-                render();
-            }
-            return;
+    case Screen::IR_MENU:
+        _irMenuSelection=_selectedItem; _irFromStorage=false;
+        _irFolder=""; _irCsv="";
+        if (!_storage.isMounted() && !_storage.begin()) {
+            showIrResult("SD NOT READY","Insert a working SD card."); return;
         }
-        case Screen::IR_RESULT:
-            backIr();
-            return;
-        default: return;
+        if (_selectedItem==0) {
+            _irMultiple=false;
+            if (!_ir.beginRecording(false)) { showIrResult("IR NOT READY","Check receiver and SD."); return; }
+            _screen=Screen::IR_CAPTURE; render();
+        } else if (_selectedItem==1) {
+            _storage.createDirectory("/IR"); _storage.createDirectory("/IR/commands");
+            openIrBrowser("/IR/commands",false);
+        } else if (_selectedItem==2) {
+            if (!_storage.exists("/codes")) {
+                showIrResult("DATABASE NOT FOUND","Copy irdb codes folder to /codes on SD."); return;
+            }
+            openIrBrowser("/codes",true);
+        } else openIrBrowser("/",false);
+        return;
+    case Screen::IR_REPLAY_LIST: {
+        const int count=_irCsv.length()?_irDbItems.size():_irItems.size();
+        if (_irOffset>0 && _selectedItem==count) {
+            _irOffset=_irOffset>=IR_PAGE_SIZE?_irOffset-IR_PAGE_SIZE:0;
+            _irReturnSelection=0; loadIrRecordings(); return;
+        }
+        if (_irHasMore && _selectedItem==count+(_irOffset>0?1:0)) {
+            _irOffset+=IR_PAGE_SIZE; _irReturnSelection=0; loadIrRecordings(); return;
+        }
+        if (_selectedItem<0 || _selectedItem>=count) return;
+        _irReturnSelection=_selectedItem;
+        if (_irCsv.length()) {
+            const auto& cmd=_irDbItems[_selectedItem];
+            if (!_ir.beginDatabaseReplay(cmd)) { showIrResult("RUN FAILED",_ir.replayError()); return; }
+            _screen=Screen::IR_REPLAY_WAIT; render(); return;
+        }
+        String name=_irItems[_selectedItem];
+        if (name.endsWith("/")) {
+            name.remove(name.length()-1);
+            _irFolder=joinPath(_irFolder,name); _irOffset=0; _irReturnSelection=0;
+            loadIrRecordings();
+        } else if (_irDatabase) {
+            _irFolderOffset=_irOffset; _irFolderSelection=_selectedItem;
+            _irCsv=joinPath(_irFolder,name); _irOffset=0; _irReturnSelection=0;
+            loadIrRecordings();
+        } else startIrReplay(joinPath(_irFolder,name));
+        return;
+    }
+    case Screen::IR_RESULT:
+        backIr(); return;
+    default: return;
     }
 }
-
 void Application::backIr() {
     switch (_screen) {
-        case Screen::IR_MENU:
-            returnHome();
-            return;
-        case Screen::IR_CAPTURE:
-        case Screen::IR_MULTI_NEXT:
-            finishIrRecording(); // Retain all successfully saved commands.
-            return;
-        case Screen::IR_REPLAY_WAIT:
-            _ir.cancel();
-            showIrResult("REPLAY STOPPED", String("Commands transmitted: ") + String(_ir.replayedCount()));
-            return;
-        case Screen::IR_RESULT:
-            if (_irMenuSelection == 2 && _storage.isMounted()) {
-                loadIrRecordings();
-                return;
-            }
-            break;
-        default: break;
+    case Screen::IR_MENU: returnHome(); return;
+    case Screen::IR_CAPTURE: finishIrRecording(); return;
+    case Screen::IR_REPLAY_WAIT:
+        _ir.cancel(); returnIrList(); return;
+    case Screen::IR_RESULT:
+        if (_irFromStorage || _irFolder.length()) { returnIrList(); return; }
+        break;
+    case Screen::IR_REPLAY_LIST:
+        if (_irCsv.length()) {
+            _irCsv="";
+            if (_irFromStorage) { returnIrList(); return; }
+            _irOffset=_irFolderOffset; _irReturnSelection=_irFolderSelection;
+            loadIrRecordings(); return;
+        }
+        if (_irFolder!=_irRoot) {
+            _irFolder=parentPath(_irFolder); _irOffset=0; _irReturnSelection=0;
+            loadIrRecordings(); return;
+        }
+        break;
+    default: break;
     }
-    _ir.cancel();
-    _screen = Screen::IR_MENU;
-    _selectedItem = _irMenuSelection;
-    render();
+    _ir.cancel(); _screen=Screen::IR_MENU; _selectedItem=_irMenuSelection; render();
 }
-
 void Application::renderIr() {
     switch (_screen) {
-        case Screen::IR_MENU:
-            _display.drawList("IR", {"Save IR Command", "Save Multiple Commands", "Replay IR Commands"},
-                              _selectedItem, _ir.ready() ? "IR RX/TX READY" : "IR NOT READY");
-            break;
-        case Screen::IR_CAPTURE:
-            _display.drawMessage(_irMultiple ? "SAVE MULTIPLE" : "SAVE IR COMMAND",
-                String("Command ") + String(_ir.capturedCount() + 1) +
-                "\nPoint remote at receiver.\nPress remote button once.\nBack: finish / cancel.");
-            break;
-        case Screen::IR_MULTI_NEXT:
-            _display.drawList(_ir.captureSucceeded() ? "COMMAND SAVED" : "CAPTURE FAILED",
-                              {_ir.captureSucceeded() ? "Capture next command" : "Retry capture", "Finish"},
-                              _selectedItem, String("Saved: ") + String(_ir.capturedCount()));
-            break;
-        case Screen::IR_REPLAY_LIST: {
-            std::vector<String> labels = _irItems;
-            for (String& name : labels) if (name.endsWith(".ir")) name.remove(name.length() - 3);
-            if (_irOffset > 0) labels.emplace_back("[<] Previous page");
-            if (_irHasMore) labels.emplace_back("[>] Next page");
-            _display.drawList("REPLAY IR COMMANDS", labels, _selectedItem,
-                              labels.empty() ? "No recordings yet" : "Select to transmit");
-            break;
+    case Screen::IR_MENU:
+        _display.drawList("IR",{"Copy IR","Run saved IR","Universal database","Run IR from SD folder"},
+            _selectedItem,_ir.ready()?"IR RX/TX READY":"IR NOT READY"); break;
+    case Screen::IR_CAPTURE:
+        _display.drawMessage("COPY IR","Point remote at receiver.\nPress one button.\nAutomatically saves to SD.\nBack: cancel."); break;
+    case Screen::IR_REPLAY_LIST: {
+        std::vector<String> labels;
+        if (_irCsv.length()) {
+            for (const auto& cmd:_irDbItems)
+                labels.push_back(cmd.name+(IRDatabase::supported(cmd)?"":" [unsupported]"));
+        } else {
+            for (const String& name:_irItems)
+                labels.push_back(name.endsWith("/")?String("[DIR] ")+name:name);
         }
-        case Screen::IR_REPLAY_WAIT:
-            _display.drawMessage("REPLAYING IR", "Sending saved commands...\nBack: stop replay.");
-            break;
-        case Screen::IR_RESULT:
-            _display.drawMessage(_messageTitle, _messageBody);
-            break;
-        default: break;
+        if (_irOffset>0) labels.push_back("[<] Previous page");
+        if (_irHasMore) labels.push_back("[>] Next page");
+        _display.drawList(_irCsv.length()?"REMOTE BUTTONS":(_irDatabase?"UNIVERSAL IR":"RUN IR"),
+            labels,_selectedItem,labels.empty()?String("No matching files / buttons"):
+                (_irCsv.length()?basename(_irCsv):_irFolder));
+        break;
+    }
+    case Screen::IR_REPLAY_WAIT: _display.drawMessage("RUN IR","Transmitting..."); break;
+    case Screen::IR_RESULT: _display.drawMessage(_messageTitle,_messageBody); break;
+    default: break;
     }
 }

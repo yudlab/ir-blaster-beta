@@ -1,29 +1,16 @@
-# IR command recorder
+# IR recorder and universal remote
 
-The IR menu has three actions:
+Home > IR contains Copy IR, Run saved IR, Universal database, Run IR from SD folder.
 
-- Save IR Command: capture one remote-button press and save the raw waveform.
-- Save Multiple Commands: capture a command, then choose Capture next command or Finish. Failed captures can be retried. Back or hold BOOT preserves completed captures and stops recording.
-- Replay IR Commands: select an individual command or a sequence. A sequence transmits its commands in capture order, with a fixed 300 ms gap after each transmission. Back or hold BOOT stops the sequence between transmissions.
+- Copy IR: point the remote at the receiver and press a button. Raw waveform saved to /IR/commands/Command_000001.ir (next free name). Back cancels pending capture. Existing files are never overwritten.
+- Run saved IR: browse /IR/commands, including subfolders. Select any recording to transmit once, then return to the same item for repeat.
+- Universal database: copy the codes folder from https://github.com/probonopd/irdb onto the SD root. Browse manufacturer/device/CSV, select a named button. CSV header must be functionname,protocol,device,subdevice,function. Pages hold up to 32 entries; no recursive index. Unsupported protocols are labelled and never transmitted.
+- Run IR from SD folder: browse from /, enter any directory, and select IRBLASTER1 recordings. SD Toolbox File Manager also runs IRBLASTER1 files or opens compatible IRDB CSV files directly.
 
-Controls: trackball UP/DOWN to navigate, RIGHT to select, LEFT to go back. BOOT double press selects, single press goes back, hold returns Home.
+Renaming or moving an IRBLASTER1 file does not change its waveform. File detection reads the magic header rather than relying on a name or extension, including extensionless files. Old sequence folders can be browsed and each renamed command played individually; automatic numbered sequence playback is no longer offered in the simplified menu. Existing files are untouched. Other .ir formats (e.g. Flipper) are not automatically converted.
 
-## SD storage
+Universal database supports NEC/NEC1/NEC2/NECx1/NECx2 (one full frame per selection), Sony12/15/20 (three frames), JVC, RC5 and RC6 mode 0, within parameter ranges. Unsupported variants are rejected, not guessed. Protocol encoding is based on the existing ESP32IRPulseKit API and IRDB parameter notation. Hardware timing/reception must be tested. Raw captures use 10us ticks and default 38kHz carrier, not measured carrier frequency.
 
-New files are automatically named without overwriting existing recordings:
+Controls: UP/DOWN navigate; RIGHT select; LEFT back; BOOT/ball double press selects, single press goes back, hold returns Home. No automatic bulk transmission. Successful send indicates local TX success only, not appliance response.
 
-    /IR/commands/Command_000001.ir
-    /IR/commands/Sequence_000001/Command_000001.ir
-    /IR/commands/Sequence_000001/Command_000002.ir
-
-A sequence is recorded incrementally; already saved commands survive cancellation or power loss. Do not remove individual files from a sequence, because playback ends at the first missing numbered command. Replay lists 32 recordings per page. The existing IRBLASTER1 raw format is retained. Unknown protocols are saved as raw timing data; truncated captures are rejected. The original timing between separate button presses is not recorded. Local TX completion does not prove that the target appliance responded.
-
-Legacy /codes, /IR/remotes, /IR/database, /IR/scripts and /IR/shortcuts.txt data are left untouched, but not indexed or replayed by the new menu. The old database, matching, shortcut, scripting and serial IR commands are removed. Serial navigation and LED commands remain.
-
-## Wiring
-
-See HARDWARE-PINOUT.md for the current pinout. IR TX and RX use native ESP32-S3 RMT GPIO1 and GPIO2, not the expansion board. Connect grounds; keep receiver output within 3.3V limits and use an appropriate transistor driver for the IR LED.
-
-## Regression checks
-
-Capture and replay one command; capture multiple commands and verify order; retry a truncated capture; cancel a pending capture and partial sequence; cancel replay between commands; test empty SD and pagination; verify old files remain intact. Build and test on the ESP32-S3 before relying on replay.
+IR RX/TX wiring unchanged (GPIO2/GPIO1). See HARDWARE-PINOUT.md.

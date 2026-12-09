@@ -115,6 +115,15 @@ private:
     std::vector<String> _irItems;
     int _irMenuSelection = 0;
     bool _irMultiple = false;
+    String _irFolder, _irRoot, _irCsv;
+    bool _irDatabase = false, _irFromStorage = false;
+    size_t _irFolderOffset = 0;
+    int _irFolderSelection = 0, _irReturnSelection = 0, _irStorageSelection = 0;
+    std::vector<IRDbCommand> _irDbItems;
+    void openIrBrowser(const String& root, bool database);
+    void openIrFileFromStorage(const String& path, bool csv);
+    void startIrReplay(const String& path);
+    void returnIrList();
     size_t _irOffset = 0;
     bool _irHasMore = false;
     static constexpr size_t IR_PAGE_SIZE = 32;

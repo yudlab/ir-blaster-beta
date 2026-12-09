@@ -263,8 +263,16 @@ void Application::openSelectedFile() {
         render();
         return;
     }
+    if (IRService::isRecording(entry.path)) {
+        openIrFileFromStorage(entry.path, false);
+        return;
+    }
     String lowerName = entry.name;
     lowerName.toLowerCase();
+    if (lowerName.endsWith(".csv") && IRDatabase::isCsv(entry.path)) {
+        openIrFileFromStorage(entry.path, true);
+        return;
+    }
     if (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) {
         openImageViewer(entry.path);
         return;
