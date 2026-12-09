@@ -1,5 +1,6 @@
 #pragma once
 #include "DeviceTransport.h"
+#include <NetworkClientSecure.h> // Arduino-ESP32 3.x: explicit bundled dependency for LDF.
 #include <WebSocketsClient.h>
 
 class WifiWebSocketTransport final : public DeviceTransport {
