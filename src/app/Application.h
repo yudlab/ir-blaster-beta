@@ -49,6 +49,9 @@ private:
     bool _cameraBallArmed = false;
     bool _cameraBallClaimed = false;
     bool _cameraBallScope = false;
+    bool _cameraBallPressPending = false;
+    uint32_t _cameraBallPressedAt = 0;
+    Screen _cameraBallPressScreen = Screen::HOME;
     String _cameraStatus;
     uint32_t _cameraStatusAt = 0;
     void loadTrackballSettings();

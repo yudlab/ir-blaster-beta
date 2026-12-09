@@ -88,3 +88,7 @@ Pot direction is inverted by default (`PotConfig::INVERT_PERCENTAGE=true`): the 
 ## Trackball indicators
 
 SX1509 primary 0x3E IO12 (red): persistent IR initialization error or two-second operational error indication (IR, SD and camera). IO14 (blue): three nonblocking 80 ms flashes per confirmed selection. White/green not used for automatic indication. The existing open-drain LED driver requires external high-side drivers for the active-high trackball LEDs; wiring is unchanged.
+
+## Full-screen camera and trackball hold
+
+Photo and QR previews retain the 90-degree CCW rotation and fill the 320x240 landscape display with an aspect-preserving center crop (240x180 of the rotated 240x320 source). The saved JPEG and QR decoder still use the complete original frame. Status overlays are temporary; no permanent footer. Short ball press/release captures a photo or saves a found QR. Holding the ball for 800 ms in a preview or result exits directly to Home, frees camera resources, and suppresses capture and the release click. BOOT navigation is unchanged. The trackball is polled, so a short press during blocking camera/TFT/SD work can still be missed.

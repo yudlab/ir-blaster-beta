@@ -188,76 +188,90 @@ void TFTDisplay::drawSystemInfo() {
     drawText("IR: raw command capture and replay", 8, 174, 1, ST77XX_YELLOW, ST77XX_BLACK);
     drawText("BOOT: short back, hold home", 8, 222, 1, ST77XX_GREEN, ST77XX_BLACK);
 }
-// QVGA (320x240) rotated 90 degrees CCW and fitted without cropping.
-// 156x208 viewport keeps the landscape menu/footer upright; no full framebuffer.
+// QVGA rotated 90 degrees CCW, then center-cropped to the full
+// 320x240 landscape screen. No stretching and no full RGB framebuffer.
+// The rotated source is 240x320; the visible source area is 240x180.
 namespace {
-constexpr int SRC_W = 320, SRC_H = 240;
-constexpr int VIEW_W = 156, VIEW_H = 208, VIEW_X = 82, VIEW_Y = 6;
-int ceilScale(int n, int out, int in) { return (n * out + in - 1) / in; }
+constexpr int SRC_W=320, SRC_H=240;
+constexpr int VIEW_W=DisplayConfig::HEIGHT, VIEW_H=DisplayConfig::WIDTH;
+constexpr int CROP_W=SRC_H, CROP_H=SRC_H*VIEW_H/VIEW_W;
+constexpr int CROP_TOP=(SRC_W-CROP_H)/2;
+static_assert(VIEW_W==320 && VIEW_H==240 && CROP_H==180,
+              "Update camera viewport geometry if display dimensions change");
+int ceilScale(int n,int out,int in) { return (n*out+in-1)/in; }
 }
-bool TFTDisplay::cameraJpegOutput(int16_t x, int16_t y, uint16_t width,
-                                  uint16_t height, uint16_t* bitmap) {
+bool TFTDisplay::cameraJpegOutput(int16_t x,int16_t y,uint16_t width,
+                                  uint16_t height,uint16_t* bitmap) {
     if (!_jpegTarget || !bitmap) return false;
-    if (x >= SRC_W || y >= SRC_H) return true;
-    const int xEnd = min(int(x) + int(width), SRC_W);
-    const int yEnd = min(int(y) + int(height), SRC_H);
-    const int dx0 = ceilScale(y, VIEW_W, SRC_H), dx1 = ceilScale(yEnd, VIEW_W, SRC_H);
-    const int dy0 = ceilScale(SRC_W - xEnd, VIEW_H, SRC_W);
-    const int dy1 = ceilScale(SRC_W - x, VIEW_H, SRC_W);
-    const int tileWidth = dx1 - dx0;
-    if (tileWidth <= 0 || dy1 <= dy0) return true;
-    uint16_t tile[VIEW_W * 4]; // bounded strips, even for larger decoder blocks
-    for (int dy = dy0; dy < dy1; dy += 4) {
-        const int rows = min(4, dy1 - dy);
-        for (int r = 0; r < rows; ++r) {
-            const int sx = SRC_W - 1 - (dy + r) * SRC_W / VIEW_H;
-            for (int dx = dx0; dx < dx1; ++dx) {
-                const int sy = dx * SRC_H / VIEW_W;
-                tile[r * tileWidth + dx - dx0] = bitmap[(sy - y) * width + sx - x];
+    if (x<0 || y<0 || x>=SRC_W || y>=SRC_H) return true;
+    const int xEnd=min(int(x)+int(width),SRC_W);
+    const int yEnd=min(int(y)+int(height),SRC_H);
+    const int dx0=ceilScale(y,VIEW_W,CROP_W);
+    const int dx1=ceilScale(yEnd,VIEW_W,CROP_W);
+    // Reverse source X to rotate CCW, then intersect with the center crop.
+    const int top=max(0,SRC_W-xEnd-CROP_TOP);
+    const int bottom=min(CROP_H,SRC_W-x-CROP_TOP);
+    if (bottom<=top || dx1<=dx0) return true;
+    const int dy0=ceilScale(top,VIEW_H,CROP_H);
+    const int dy1=ceilScale(bottom,VIEW_H,CROP_H);
+    const int tileWidth=dx1-dx0;
+    uint16_t tile[VIEW_W*4];
+    for(int dy=dy0;dy<dy1;dy+=4) {
+        const int rows=min(4,dy1-dy);
+        for(int r=0;r<rows;++r) {
+            const int sx=SRC_W-1-CROP_TOP-(dy+r)*CROP_H/VIEW_H;
+            for(int dx=dx0;dx<dx1;++dx) {
+                const int sy=dx*CROP_W/VIEW_W;
+                tile[r*tileWidth+dx-dx0]=bitmap[(sy-y)*width+sx-x];
             }
         }
-        _jpegTarget->_tft.drawRGBBitmap(VIEW_X + dx0, VIEW_Y + dy, tile, tileWidth, rows);
+        _jpegTarget->_tft.drawRGBBitmap(dx0,dy,tile,tileWidth,rows);
     }
     return true;
 }
 
 void TFTDisplay::beginCameraPreview(bool qr) {
-    _menuMode = MenuMode::NONE;
+    _menuMode=MenuMode::NONE;
     _tft.setRotation(DisplayConfig::ROTATION);
     _tft.fillScreen(ST77XX_BLACK);
-    if (qr) drawText("Scanning QR...", 8, 226, 1, ST77XX_GREEN, ST77XX_BLACK);
-    else drawCameraStatus("Waiting for camera frame...");
+    drawCameraStatus(qr?"Scanning QR... Hold ball: home":"Waiting for frame... Hold ball: home");
 }
 
 void TFTDisplay::drawCameraStatus(const String& status) {
-    _tft.fillRect(0, 220, _tft.width(), 20, ST77XX_BLACK);
-    drawText(status.length() ? status : "Ball: capture   BOOT: back", 8, 226, 1, ST77XX_GREEN, ST77XX_BLACK);
+    // No permanent footer: show the full image when no status is pending.
+    if (!status.length()) return;
+    const int maxChars=(_tft.width()-16)/6;
+    String label=status.substring(0,maxChars);
+    if (status.length()>unsigned(maxChars)) label=label.substring(0,maxChars-3)+"...";
+    _tft.fillRect(0,_tft.height()-16,_tft.width(),16,ST77XX_BLACK);
+    drawText(label,8,_tft.height()-12,1,ST77XX_GREEN,ST77XX_BLACK);
 }
 
-bool TFTDisplay::drawCameraJpeg(const uint8_t* jpeg, size_t len, const String& status) {
-    _jpegTarget = this;
+bool TFTDisplay::drawCameraJpeg(const uint8_t* jpeg,size_t len,const String& status) {
+    _jpegTarget=this;
     TJpgDec.setJpgScale(1);
-    TJpgDec._swap = false;
+    TJpgDec._swap=false;
     TJpgDec.setCallback(cameraJpegOutput);
-    const JRESULT result = TJpgDec.drawJpg(0, 0, jpeg, len);
-    _jpegTarget = nullptr;
+    const JRESULT result=TJpgDec.drawJpg(0,0,jpeg,len);
+    _jpegTarget=nullptr;
     drawCameraStatus(status);
-    return result == JDR_OK;
+    return result==JDR_OK;
 }
 
-void TFTDisplay::drawCameraGray(const uint8_t* pixels, int width, int height) {
-    if (!pixels || width <= 0 || height <= 0) return;
-    uint16_t row[VIEW_W];
-    for (int y = 0; y < VIEW_H; ++y) {
-        const int sx = width - 1 - y * width / VIEW_H;
-        for (int x = 0; x < VIEW_W; ++x) {
-            const uint8_t v = pixels[(x * height / VIEW_W) * width + sx];
-            row[x] = _tft.color565(v, v, v);
+void TFTDisplay::drawCameraGray(const uint8_t* pixels,int width,int height) {
+    if (!pixels || width!=SRC_W || height!=SRC_H) return;
+    uint16_t strip[VIEW_W*4];
+    for(int y=0;y<VIEW_H;y+=4) {
+        const int rows=min(4,VIEW_H-y);
+        for(int r=0;r<rows;++r) {
+            const int sx=SRC_W-1-CROP_TOP-(y+r)*CROP_H/VIEW_H;
+            for(int x=0;x<VIEW_W;++x) {
+                const uint8_t v=pixels[(x*CROP_W/VIEW_W)*width+sx];
+                strip[r*VIEW_W+x]=_tft.color565(v,v,v);
+            }
         }
-        _tft.drawRGBBitmap(VIEW_X, VIEW_Y + y, row, VIEW_W, 1);
+        _tft.drawRGBBitmap(0,y,strip,VIEW_W,rows);
     }
-    _tft.fillRect(0, 220, _tft.width(), 20, ST77XX_BLACK);
-    drawText("Scanning QR...   BOOT: back", 8, 226, 1, ST77XX_GREEN, ST77XX_BLACK);
 }
 
 void TFTDisplay::drawPinObserver(const String (&rows)[7], bool initial) {

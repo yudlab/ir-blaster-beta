@@ -76,15 +76,15 @@ void Application::updateCamera() {
     else if (_camera.scan(_display)) {
         _camera.end();
         _cameraHasQr = true;
-        _cameraResult = _camera.qrPreview() + "\n\nTrackball: save to SD. BOOT: discard.";
+        _cameraResult = _camera.qrPreview() + "\n\nBall: save. Hold: home. BOOT: discard.";
         _screen = Screen::CAMERA_RESULT;
         render();
     }
 }
 
 bool Application::cameraBallAction() const {
-    return _screen == Screen::CAMERA_PHOTO ||
-        (_screen == Screen::CAMERA_RESULT && _cameraHasQr);
+    return _screen == Screen::CAMERA_PHOTO || _screen == Screen::CAMERA_QR ||
+        _screen == Screen::CAMERA_RESULT;
 }
 
 void Application::captureCameraPhoto() {
@@ -97,12 +97,14 @@ void Application::captureCameraPhoto() {
 }
 
 void Application::updateCameraButton() {
-    // Own the ball click in capture screens, including its release if a
-    // successful QR save changes the screen. BOOT retains normal gestures.
+    // Own camera clicks until release, even when a hold has returned Home.
+    // Never capture on press: a hold must not create an unwanted photo.
     const bool active = cameraBallAction();
+    const uint32_t now = millis();
     if (!active) {
         _cameraBallScope = false;
         _cameraBallArmed = false;
+        _cameraBallPressPending = false;
     } else if (!_cameraBallScope) {
         _cameraBallScope = true;
         _cameraBallArmed = false;
@@ -110,19 +112,48 @@ void Application::updateCameraButton() {
     if (!_trackball.inputsReady()) {
         _cameraBallArmed = false;
         _cameraBallClaimed = false;
+        _cameraBallPressPending = false;
         return;
     }
     if (_trackballButtonHigh) {
+        const bool pending = _cameraBallPressPending;
+        const uint32_t duration = now - _cameraBallPressedAt;
         _cameraBallClaimed = false;
+        _cameraBallPressPending = false;
         if (active) _cameraBallArmed = true;
+        if (active && pending) {
+            if (duration >= InputConfig::HOLD_TO_HOME_MS) {
+                confirmSelection();
+                returnHome();
+            } else if (_screen == _cameraBallPressScreen) {
+                if (_screen == Screen::CAMERA_PHOTO) {
+                    confirmSelection();
+                    captureCameraPhoto();
+                } else if (_screen == Screen::CAMERA_RESULT && _cameraHasQr) {
+                    confirmSelection();
+                    selectCamera();
+                }
+            }
+        }
         return;
     }
-    if (!active || !_cameraBallArmed || _cameraBallClaimed || !_buttonArmed) return;
+    if (_cameraBallClaimed) {
+        if (active && _cameraBallPressPending &&
+            now - _cameraBallPressedAt >= InputConfig::HOLD_TO_HOME_MS) {
+            _cameraBallPressPending = false;
+            _cameraBallArmed = false;
+            confirmSelection();
+            returnHome(); // CameraService::end() releases buffers and camera.
+            // Keep claimed until physical release; do not send a Home click.
+        }
+        return;
+    }
+    if (!active || !_cameraBallArmed || !_buttonArmed) return;
     _cameraBallArmed = false;
     _cameraBallClaimed = true;
+    _cameraBallPressPending = true;
+    _cameraBallPressedAt = now;
+    _cameraBallPressScreen = _screen;
     _buttonPendingClick = false;
     _buttonSecondClickCandidate = false;
-    confirmSelection();
-    if (_screen == Screen::CAMERA_PHOTO) captureCameraPhoto();
-    else selectCamera();
 }
