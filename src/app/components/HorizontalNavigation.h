@@ -13,6 +13,7 @@ public:
         : _threshold(threshold), _windowMs(windowMs),
           _verticalGuardMs(verticalGuardMs), _releaseMs(releaseMs) {}
 
+    void setThreshold(uint16_t threshold) { _threshold = threshold ? threshold : 1; reset(); }
     void clearCandidate() { _direction = 0; _count = 0; }
     void reset() {
         clearCandidate();
@@ -63,7 +64,7 @@ public:
     }
 
 private:
-    const uint16_t _threshold;
+    uint16_t _threshold;
     const uint32_t _windowMs, _verticalGuardMs, _releaseMs;
     int8_t _direction = 0;
     uint16_t _count = 0;

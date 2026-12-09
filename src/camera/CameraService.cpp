@@ -58,16 +58,23 @@ bool CameraService::begin(bool qrMode) {
     }
     return true;
 }
+void CameraService::releasePreview() {
+    if (_previewFrame) { esp_camera_fb_return(_previewFrame); _previewFrame = nullptr; }
+}
 void CameraService::end() {
+    releasePreview();
     if (_decoder) { quirc_destroy(_decoder); _decoder = nullptr; }
     if (_ready) { esp_camera_deinit(); _ready = false; }
 }
-bool CameraService::preview(TFTDisplay& display) {
+bool CameraService::preview(TFTDisplay& display, const String& status) {
     if (!_ready || _qrMode) return false;
+    releasePreview();
     camera_fb_t* fb = esp_camera_fb_get();
     if (!fb) return false;
-    const bool ok = fb->format == PIXFORMAT_JPEG && fb->buf && display.drawCameraJpeg(fb->buf, fb->len);
-    esp_camera_fb_return(fb);
+    const bool ok = fb->format == PIXFORMAT_JPEG && fb->buf && fb->len &&
+        display.drawCameraJpeg(fb->buf, fb->len, status);
+    if (ok) _previewFrame = fb; // Borrow driver buffer until next preview or exit.
+    else esp_camera_fb_return(fb);
     return ok;
 }
 bool CameraService::scan(TFTDisplay& display) {
@@ -116,10 +123,13 @@ bool CameraService::saveQr(StorageManager& storage, String& path) {
 }
 bool CameraService::savePhoto(StorageManager& storage, String& path) {
     if (!_ready || _qrMode) return false;
-    camera_fb_t* fb = esp_camera_fb_get();
-    if (!fb) return false;
-    const bool ok = fb->format == PIXFORMAT_JPEG && fb->buf && fb->len &&
-        saveBytes(storage, "/DCIM", "IMG_", ".jpg", fb->buf, fb->len, path);
-    esp_camera_fb_return(fb);
+    if (!_previewFrame) {
+        Serial0.println("[CAM] Capture: no preview frame yet");
+        return false;
+    }
+    const bool ok = saveBytes(storage, "/DCIM", "IMG_", ".jpg",
+        _previewFrame->buf, _previewFrame->len, path);
+    Serial0.printf("[CAM] Capture %s: %s (%u bytes)\n",
+        ok ? "saved" : "failed", path.c_str(), unsigned(_previewFrame->len));
     return ok;
 }

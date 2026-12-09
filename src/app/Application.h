@@ -8,6 +8,7 @@
 #include "ir/IRService.h"
 #include "app/components/UsbHid.h"
 #include "app/components/HorizontalNavigation.h"
+#include "app/components/VerticalNavigation.h"
 #include "config.h"
 #include "camera/CameraService.h"
 #include "app/components/Sx1509Trackball.h"
@@ -28,7 +29,7 @@ private:
         HOME, MOUSE_MENU, MOUSE_MODE, MOUSE_SENSITIVITY, KEYBOARD_MENU, KEYBOARD_FILES, IR_MENU, IR_CAPTURE, IR_MULTI_NEXT, IR_REPLAY_LIST, IR_REPLAY_WAIT, IR_RESULT,
         SD_TOOLBOX, SD_BROWSER, SD_INFO, SD_RESULT,
         SD_FORMAT_CONFIRM, SD_DELETE_CONFIRM, IMAGE_VIEWER, WIFI_MODE, WIFI_NETWORK, WIFI_SESSION, BLE_MENU, BLE_PROGRESS, BLE_DEVICES, BLE_CONNECTED,
-        BLE_SERVICES, BLE_CHARACTERISTICS, BLE_ACTION, BLE_HEX, BLE_CONFIRM, BLE_MESSAGE, SYSTEM_INFO, MESSAGE, CAMERA_MENU, CAMERA_PHOTO, CAMERA_QR, CAMERA_RESULT, PIN_OBSERVER
+        BLE_SERVICES, BLE_CHARACTERISTICS, BLE_ACTION, BLE_HEX, BLE_CONFIRM, BLE_MESSAGE, SYSTEM_INFO, MESSAGE, CAMERA_MENU, CAMERA_PHOTO, CAMERA_QR, CAMERA_RESULT, PIN_OBSERVER, SETTINGS, TRACKBALL_SETTINGS, TRACKBALL_VERTICAL, TRACKBALL_HORIZONTAL
     };
 
     TFTDisplay _display;
@@ -42,6 +43,25 @@ private:
     bool _cameraHasQr = false;
     uint32_t _lastCameraFrame = 0;
     void updateCamera();
+    bool cameraBallAction() const;
+    void updateCameraButton();
+    void captureCameraPhoto();
+    bool _cameraBallArmed = false;
+    bool _cameraBallClaimed = false;
+    bool _cameraBallScope = false;
+    String _cameraStatus;
+    uint32_t _cameraStatusAt = 0;
+    void loadTrackballSettings();
+    bool saveTrackballSettings();
+    void applyTrackballSettings();
+    bool isSettingsScreen() const;
+    void renderSettings();
+    void selectSettings();
+    void backSettings();
+    uint8_t _verticalSensitivity = 4;
+    uint8_t _horizontalSensitivity = 2;
+    VerticalNavigation _verticalNav;
+    bool _settingsSaveFailed = false;
     void selectCamera();
     void renderCamera();
     bool isCameraScreen() const;
@@ -118,7 +138,7 @@ private:
     bool _bootRawHigh = true;
     bool _trackballButtonRaw = true;
     uint32_t _trackballButtonChangedAt = 0;
-    bool combinedButtonHigh() const { return _bootRawHigh && _trackballButtonHigh; }
+    bool combinedButtonHigh() const { return _bootRawHigh && (_cameraBallClaimed || cameraBallAction() || _trackballButtonHigh); }
     bool sampleTrackball(uint8_t& levels, uint32_t now);
     uint8_t _trackballPrevious = 0x0F;
     uint32_t _lastTrackballPoll = 0;

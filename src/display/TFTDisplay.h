@@ -20,13 +20,16 @@ public:
     void drawList(const String& title, const std::vector<String>& items,
                   int selectedItem, const String& footer);
     void updateSelection(int selectedItem);
-    bool drawCameraJpeg(const uint8_t* jpeg, size_t len);
+    bool drawCameraJpeg(const uint8_t* jpeg, size_t len, const String& status);
+    void drawCameraStatus(const String& status);
+    void beginCameraPreview(bool qr);
     void drawCameraGray(const uint8_t* pixels, int width, int height);
     bool drawJpegFromFS(fs::FS& filesystem, const String& path);
 
 private:
     Adafruit_ST7789 _tft;
     static TFTDisplay* _jpegTarget;
+    static bool cameraJpegOutput(int16_t x, int16_t y, uint16_t width, uint16_t height, uint16_t* bitmap);
     enum class MenuMode : uint8_t { NONE, HOME, LIST };
     MenuMode _menuMode = MenuMode::NONE;
     int _lastSelected = 0;

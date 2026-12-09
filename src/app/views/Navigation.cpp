@@ -14,7 +14,10 @@ bool Application::isStorageScreen() const {
 void Application::moveSelection(int direction) {
     int count = 1;
     switch (_screen) {
-        case Screen::HOME: count = 10; break;
+        case Screen::HOME: count = 11; break;
+        case Screen::SETTINGS: count = 1; break;
+        case Screen::TRACKBALL_SETTINGS: count = 3; break;
+        case Screen::TRACKBALL_VERTICAL: case Screen::TRACKBALL_HORIZONTAL: count = 5; break;
         case Screen::BLE_MENU: case Screen::BLE_DEVICES: case Screen::BLE_CONNECTED:
         case Screen::BLE_SERVICES: case Screen::BLE_CHARACTERISTICS: case Screen::BLE_ACTION:
         case Screen::BLE_HEX: case Screen::BLE_CONFIRM: count = bluetoothItemCount(); break;
@@ -44,10 +47,12 @@ void Application::moveSelection(int direction) {
 
 void Application::select() {
     _horizontalNav.clearCandidate();
+    _verticalNav.reset();
     if (_usb.keyboardActive()) return;
     confirmSelection();
     if (_screen == Screen::HOME) openHomeItem();
     else if (isCameraScreen()) selectCamera();
+    else if (isSettingsScreen()) selectSettings();
     else if (isUsbScreen()) selectUsb();
     else if (isIrScreen()) selectIr();
     else if (isStorageScreen()) selectStorage();
@@ -58,8 +63,10 @@ void Application::select() {
 
 void Application::back() {
     _horizontalNav.clearCandidate();
+    _verticalNav.reset();
     if (_usb.keyboardActive()) return;
     if (isCameraScreen()) backCamera();
+    else if (isSettingsScreen()) backSettings();
     else if (isUsbScreen()) backUsb();
     else if (isIrScreen()) backIr();
     else if (isStorageScreen()) backStorage();
@@ -90,12 +97,14 @@ void Application::openHomeItem() {
         case 7: openBluetooth(); return;
         case 8: _screen = Screen::CAMERA_MENU; _selectedItem = 0; break;
         case 9: _screen = Screen::PIN_OBSERVER; break;
+        case 10: _screen = Screen::SETTINGS; _selectedItem = 0; break;
     }
     render();
 }
 
 void Application::returnHome() {
     _horizontalNav.clearCandidate();
+    _verticalNav.reset();
     if (isCameraScreen()) _camera.end();
     if (isIrScreen()) _ir.cancel();
     if (isWifiScreen()) _wifi.stop();
@@ -107,6 +116,7 @@ void Application::returnHome() {
 
 void Application::render() {
     if (isCameraScreen()) renderCamera();
+    else if (isSettingsScreen()) renderSettings();
     else if (isUsbScreen()) renderUsb();
     else if (isIrScreen()) renderIr();
     else if (isStorageScreen()) renderStorage();

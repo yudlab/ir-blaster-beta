@@ -125,16 +125,18 @@ void Application::updateTrackball() {
 
     if (_usb.keyboardActive()) {
         _horizontalNav.reset();
+        _verticalNav.reset();
         return;
     }
     if (_usb.mouseMode()) {
         _horizontalNav.reset();
+        _verticalNav.reset();
         _usb.updateMouse(upEdges, downEdges, leftEdges, rightEdges);
         return;
     }
 
     const auto action = _horizontalNav.update(millis(), upEdges, downEdges, leftEdges, rightEdges);
-    const int trackballMovement = static_cast<int>(downEdges) - static_cast<int>(upEdges);
+    const int trackballMovement = _verticalNav.update(millis(), upEdges, downEdges);
     if (trackballMovement != 0) {
         Serial.printf("[TRACKBALL] UP=%u DOWN=%u movement=%d\n",
                       upEdges, downEdges, trackballMovement);
@@ -283,6 +285,7 @@ void Application::pollTrackball() {
         _trackballArmed = false;
         _trackballQuietSince = now;
         _horizontalNav.reset();
+        _verticalNav.reset();
         trackballUpEdges = trackballDownEdges = trackballLeftEdges = trackballRightEdges = 0;
         return;
     }

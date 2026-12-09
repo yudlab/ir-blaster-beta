@@ -9,6 +9,7 @@ void Application::begin() {
     Serial0.println("[APP] Initialising SD storage...");
     _storage.begin();
     _usb.loadMouseSettings(_storage);
+    loadTrackballSettings();
     Serial0.printf("[APP] SD mounted: %s\n", _storage.isMounted() ? "yes" : "no");
     _ir.begin();
     if (!_ir.ready()) setTrackballError(true);
@@ -22,6 +23,7 @@ void Application::update() {
     updateTrackballLed();
     updateIr();
     updateTrackball();
+    updateCameraButton();
     updateButton();
     updateSerial();
     updateKeyboard();

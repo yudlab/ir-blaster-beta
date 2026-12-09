@@ -47,4 +47,10 @@ int main() {
     assert(right(UINT32_MAX - 30) == Action::None);
     assert(right(UINT32_MAX - 10) == Action::None);
     assert(right(10) == Action::Select); // millis wrap
+    nav.setThreshold(1);
+    assert(right(100) == Action::Select);
+    nav.setThreshold(5);
+    assert(nav.update(110, 0, 0, 0, 4) == Action::None);
+    assert(right(120) == Action::Select);
 }
+
