@@ -12,9 +12,8 @@ using Mode=MotorProfile::Mode;
 bool Application::isDeviceScreen() const {
     return _screen>=Screen::DEVICES_MENU && _screen<=Screen::DEVICE_SETTINGS;
 }
-bool Application::motorInputsValid() const { return _pot.valid() && _trackball.inputsReady(); }
-bool Application::motorSwitchOn() const { return _trackball.inputsReady() && !_trackball.potSwitchHigh(); }
-void Application::stopDevices() { _motorDevice.stop(); _motorProfile.cancel(); _motorNote=""; }
+bool Application::motorInputsValid() const { return _pot.valid(); }
+void Application::stopDevices() { _motorDevice.stop(); _motorProfile.cancel(); _motorSavePending=false; _motorNote=""; }
 int Application::deviceItemCount() const {
     if(_screen==Screen::DEVICE_BTS7960) return 5;
     if(_screen==Screen::DEVICE_SETTINGS) return 100/BtsConfig::MinimumStep+1;
@@ -51,12 +50,18 @@ void Application::loadMotorFiles() {
     }
 }
 void Application::returnMotorPage(const String& note) {
-    _motorDevice.stop(); _motorProfile.cancel(); _motorNote=note;
+    _motorDevice.disarm(); _motorProfile.cancel(); _motorSavePending=false; _motorNote=note;
     _screen=Screen::DEVICE_BTS7960; _selectedItem=0; render();
 }
 void Application::finishMotorRecording(uint32_t now) {
-    _motorDevice.stop(); // stop before potentially blocking SD flush
-    const bool ok=_motorProfile.save(now);
+    if(_motorSavePending) return;
+    _motorSavePending=true; _motorSaveAt=now;
+    _motorDevice.disarm("Recording stopped - connected");
+    _motorNote="Disarming before saving";
+}
+void Application::completeMotorRecording() {
+    _motorSavePending=false;
+    const bool ok=_motorProfile.save(_motorSaveAt);
     _motorNote=ok?String("Saved: ")+_motorProfile.path():_motorProfile.error();
     if(!ok) signalTrackballError();
     render();
@@ -103,7 +108,7 @@ void Application::selectDevice() {
             if(_motorProfile.mode()!=Mode::Prepared) { returnMotorPage("Select a profile again"); return; }
             if(_motorDevice.state()!=State::Ready) _motorNote="Connect first";
             else if(_motorDevice.status().cap!=_motorProfile.cap()) _motorNote="Profile cap differs from motor cap";
-            else if(!_motorDevice.arm(motorInputsValid(),motorSwitchOn(),_pot.percentage())) signalTrackballError();
+            else if(!_motorDevice.arm(motorInputsValid(),_pot.percentage())) signalTrackballError();
         } else if(_selectedItem==1) {
             if(_motorDevice.busy()) { returnMotorPage("Replay stopped"); return; }
             _motorDevice.begin();
@@ -111,12 +116,13 @@ void Application::selectDevice() {
         render(); return;
     }
     if(_screen!=Screen::DEVICE_BTS7960) return;
+    if(_motorSavePending) return;
     _motorNote="";
     if(_selectedItem==0) {
         if(_motorProfile.mode()==Mode::Recording) { finishMotorRecording(millis()); return; }
-        if(_motorDevice.busy()) _motorDevice.stop();
+        if(_motorDevice.busy()) _motorDevice.disarm();
         else if(_motorDevice.state()==State::Off || _motorDevice.state()==State::Fault) _motorDevice.begin();
-        else if(!_motorDevice.arm(motorInputsValid(),motorSwitchOn(),_pot.percentage())) signalTrackballError();
+        else if(!_motorDevice.arm(motorInputsValid(),_pot.percentage())) signalTrackballError();
     } else if(_selectedItem==1) {
         if(_motorProfile.mode()==Mode::Recording) { finishMotorRecording(millis()); return; }
         if(_motorDevice.state()!=State::Running || _motorDevice.lastSentPot()<0) {
@@ -155,17 +161,14 @@ void Application::updateDevices() {
     if(_screen!=Screen::DEVICE_BTS7960 && _screen!=Screen::DEVICE_PLAY) return;
     uint32_t now=millis();
     _pot.update(now);
-    const bool valid=motorInputsValid(), on=motorSwitchOn();
+    const bool valid=motorInputsValid();
     const int knob=_pot.percentage();
     const auto old=_motorDevice.state();
     const auto mode=_motorProfile.mode();
-    if(old==State::Arming && knob>BtsConfig::ArmKnobLimit) {
-        _motorDevice.stop("Knob moved above 30% while arming");
-    }
-    if(mode==Mode::Recording && valid && !on) { finishMotorRecording(now); return; }
+    if(mode==Mode::Recording && valid && knob==0) finishMotorRecording(now);
     if(mode==Mode::Playing) {
-        if(!valid || !on || old!=State::Running) {
-            returnMotorPage("Replay stopped - switch/input/link"); return;
+        if(!valid || knob==0 || old!=State::Running) {
+            returnMotorPage("Replay stopped - knob 0% / input / link"); return;
         }
         const auto step=_motorProfile.advance(now,_motorDevice.lastSentPot());
         if(step!=MotorProfile::Step::Continue) {
@@ -176,9 +179,14 @@ void Application::updateDevices() {
     }
     const int desired=mode==Mode::Prepared || mode==Mode::Playing?_motorProfile.value():knob;
     const bool profile=mode==Mode::Prepared || mode==Mode::Playing;
-    _motorDevice.update(valid,on,desired,profile?_motorProfile.minimum():_motorMinimum,profile && _motorProfile.legacy());
+    _motorDevice.update(valid,knob,desired,profile?_motorProfile.minimum():_motorMinimum,profile && _motorProfile.legacy());
     now=millis();
     const auto state=_motorDevice.state();
+    if(_motorSavePending) {
+        if(state==State::Ready || state==State::Off || state==State::Fault) completeMotorRecording();
+        else drawMotorStatus();
+        return;
+    }
     if(state==State::Fault && old!=state) signalTrackballError();
     if(mode==Mode::Prepared && state==State::Running) {
         _motorProfile.startPlayback(now); _motorNote=""; render();
@@ -189,12 +197,12 @@ void Application::updateDevices() {
         if(state!=State::Running || _motorDevice.lastSentPot()<0) {
             _motorProfile.cancel(); _motorNote="Recording aborted: motor stopped"; signalTrackballError(); render();
         } else if(!_motorProfile.sample(now,uint8_t(_motorDevice.lastSentPot()))) {
-            _motorNote=_motorProfile.error(); _motorDevice.stop(); signalTrackballError(); render();
+            _motorNote=_motorProfile.error(); _motorDevice.disarm(); signalTrackballError(); render();
         } else if(_motorProfile.elapsed(now)>=BtsConfig::MaxProfileMs) {
             finishMotorRecording(now); return;
         }
     }
-    if(old!=state && mode!=Mode::Recording && mode!=Mode::Playing) _motorNote="";
+    if(old!=state && (state==State::Connecting || state==State::Running || state==State::Fault)) _motorNote="";
     drawMotorStatus();
 }
 void Application::renderDevice() {
@@ -240,11 +248,12 @@ void Application::drawMotorStatus() {
     const bool legacy=profile && _motorProfile.legacy();
     const unsigned level=legacy?(raw<30?30:raw):minimum+raw;
     const unsigned top=legacy?100:minimum+100;
-    String first=String("Pot ")+pot+(motorSwitchOn()?" ON":" OFF")+" L "+
+    String first=String("Pot ")+pot+" L "+
         String(_motorDevice.state()==State::Running?level:0)+"/"+String(top)+
         " PWM "+String(st.actual)+"%";
     String second=_motorNote.length()?_motorNote:_motorDevice.message();
-    if(mode==Mode::Recording || mode==Mode::Playing) {
+    if(_motorSavePending) second="Disarming before saving";
+    else if(mode==Mode::Recording || mode==Mode::Playing) {
         const uint32_t t=_motorProfile.elapsed(now)/1000;
         second=String(mode==Mode::Recording?"REC ":"PLAY ")+String(t/60)+"m "+String(t%60)+"s";
         if(mode==Mode::Playing) second+=" / "+String(_motorProfile.duration()/1000)+"s";

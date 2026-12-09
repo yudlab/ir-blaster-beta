@@ -4,13 +4,14 @@
 
 class Bts7960Device {
 public:
-    enum class State { Off, Connecting, Ready, Arming, Running, Fault };
+    enum class State { Off, Connecting, Ready, Arming, Running, Disarming, Fault };
     explicit Bts7960Device(DeviceTransport& transport):transport_(transport){}
     bool begin();
-    void update(bool inputValid,bool switchOn,int pot,uint8_t minimum,bool legacy=false);
-    bool arm(bool inputValid,bool switchOn,int pot);
+    void update(bool inputValid,int livePot,int desiredPot,uint8_t minimum,bool legacy=false);
+    bool arm(bool inputValid,int pot);
+    void disarm(const char* reason="Stopped - connected");
     int lastSentPot() const { return lastPot_; }
-    bool busy() const { return state_==State::Arming || state_==State::Running; }
+    bool busy() const { return state_==State::Arming || state_==State::Running || state_==State::Disarming; }
     void stop(const char* reason="Stopped; reconnect to arm");
     State state() const { return state_; }
     const BtsWire::Status& status() const { return status_; }
@@ -19,7 +20,7 @@ private:
     DeviceTransport& transport_;
     State state_=State::Off;
     BtsWire::Status status_{};
-    String message_;
+    String message_,disarmReason_;
     bool pending_=false, closePending_=false;
     char lastAction_=0;
     uint32_t sentAt_=0, lastAck_=0, connectedAt_=0;

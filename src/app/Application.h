@@ -89,6 +89,9 @@ private:
     size_t _motorFileOffset=0;
     bool _motorFilesMore=false;
     uint32_t _motorStatusAt=0;
+    bool _motorSavePending=false;
+    uint32_t _motorSaveAt=0;
+    void completeMotorRecording();
     int deviceItemCount() const;
     void loadMotorFiles();
     void finishMotorRecording(uint32_t now);
@@ -102,7 +105,6 @@ private:
     void stopDevices();
     void drawMotorStatus();
     bool motorInputsValid() const;
-    bool motorSwitchOn() const;
     BluetoothService::State _lastBleState = BluetoothService::State::Off;
 
     Screen _screen = Screen::HOME;

@@ -36,16 +36,13 @@ void Application::renderPinObserver(bool initial) {
     const bool ready = _trackball.inputsReady();
     rows[3] = "SX1509 0x3E: ";
     rows[3] += ready ? "ONLINE" : "NO DATA";
-    rows[4] = "IO5 POT switch: ";
+    rows[4] = "IO5: unused (pot switch removed)";
     if (ready) {
-        rows[4] += _trackball.potSwitchHigh() ? "OFF" : "ON";
-        rows[4] += _trackball.rawPotSwitchHigh() ? " (raw HIGH)" : " (raw LOW)";
         const uint8_t raw = _trackball.rawInputs();
         rows[5] = String("IO0-4 U/D/L/R/B: ") + ((raw & 1) ? "1" : "0") + "/" +
             ((raw & 2) ? "1" : "0") + "/" + ((raw & 4) ? "1" : "0") + "/" +
             ((raw & 8) ? "1" : "0") + "/" + ((raw & 16) ? "1" : "0");
     } else {
-        rows[4] += "--";
         rows[5] = "IO0-4 U/D/L/R/B: --";
     }
     rows[6] = String("GPIO0 BOOT: ") + level(digitalRead(InputConfig::PIN_BOOT) != LOW);
