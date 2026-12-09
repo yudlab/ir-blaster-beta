@@ -17,11 +17,17 @@ void Application::renderPinObserver(bool initial) {
     _lastPinObserver = now;
     _pot.update(now);
     String rows[7];
-    rows[0] = "ADS1115 0x48 A0: ";
-    rows[0] += _pot.valid() ? "ONLINE" : "NO DATA / RETRY";
+    if (PotConfig::USE_EXTERNAL_ADC) {
+        rows[0] = "ADS1115 0x48 A0: ";
+        rows[0] += _pot.valid() ? "ONLINE" : "NO DATA / RETRY";
+    } else {
+        rows[0] = "GPIO3 ADC1: ";
+        rows[0] += _pot.strapBlocked() ? "BLOCKED / JTAG STRAP" :
+            (_pot.valid() ? "READY / STRAP=0" : "NO DATA");
+    }
     if (_pot.valid()) {
         rows[1] = String("ADC raw: ") + _pot.raw() + "  " + _pot.millivolts() + " mV";
-        rows[2] = String("POT level: ") + _pot.percentage() + "% (voltage)";
+        rows[2] = String("POT level: ") + _pot.percentage() + (PotConfig::USE_EXTERNAL_ADC ? "% (voltage)" : "% (ADC scale)");
     } else {
         rows[1] = "ADC raw: --    Voltage: --";
         rows[2] = "POT level: --";

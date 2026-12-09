@@ -6,6 +6,7 @@ Target: GOOUUU ESP32-S3-CAM N16R8. Camera restored; trackball uses one SX1509 at
 |---|---:|
 | BOOT | 0 |
 | IR TX / RX | 1 / 2 |
+| POT ADC (conditional, see below) | 3 |
 | Camera SCCB SDA / SCL | 4 / 5 |
 | Camera VSYNC / HREF | 6 / 7 |
 | Camera D0-D7 | 11, 9, 8, 10, 12, 18, 17, 16 |
@@ -48,7 +49,7 @@ Use a dedicated second SX1509 at 0x3F on the same I2C bus. This keeps card remov
 
 ## Proposed six-contact equipment port
 
-1: 3.3 V regulated output; 2: protected 5 V output; 3: GND; 4: RX (device input); 5: TX (device output); 6: AUX (analogue input OR PWM output via protected switching, not both simultaneously). RX/TX remain unassigned until a UART bridge or native GPIO remap is selected. UART0 GPIO43/44 are used by Serial0/programming and must not be wired to equipment without resolving that conflict. GPIO3/46 are strapping pins, not default external contacts. With camera, USB, SD, IR and TFT retained, there is no confirmed safe spare native ADC pin; use an external I2C ADC for a potentiometer and a dedicated PWM generator/controller for motor-driver duty commands. For simultaneous pot recording and PWM replay, use separate signal paths or a smart UART accessory; never drive a pot wiper. Use separate motor supply, shared ground as appropriate, level shifting and hardware stop/enable with safe startup and communication timeout. No motor control is enabled by this commit.
+1: 3.3 V regulated output; 2: protected 5 V output; 3: GND; 4: RX (device input); 5: TX (device output); 6: AUX (analogue input OR PWM output via protected switching, not both simultaneously). RX/TX remain unassigned until a UART bridge or native GPIO remap is selected. UART0 GPIO43/44 are used by Serial0/programming and must not be wired to equipment without resolving that conflict. GPIO3/46 are strapping pins, not default external contacts. With camera, USB, SD, IR and TFT retained, GPIO3 is the only unassigned ADC1 pin; it is usable conditionally for the potentiometer after checking the JTAG strapping eFuse. An external I2C ADC is the alternative. Use a dedicated PWM generator/controller for motor-driver duty commands. For simultaneous pot recording and PWM replay, use separate signal paths or a smart UART accessory; never drive a pot wiper. Use separate motor supply, shared ground as appropriate, level shifting and hardware stop/enable with safe startup and communication timeout. No motor control is enabled by this commit.
 
 ## Bring-up diagnostics
 
@@ -56,12 +57,12 @@ I2C now starts at 100 kHz and prints the address scan on UART0 (115200 baud). Se
 
 ## Switched potentiometer and Pin Observer
 
-Home > Pin Observer shows ADS1115 A0 signed raw count, millivolts, nominal 0–100% voltage, SX1509 connectivity, IO5 switch, raw trackball IO0–4 and GPIO0 BOOT. Inputs only; no pin direction changes on reserved native pins, no motor control. Screen refresh is limited to 100 ms and only changed rows redraw. Trackball reads its existing bank A register (including IO5), not an additional I2C transaction. Fast Hall pulses can be missed by the display; it is not a logic analyser. A disconnected ADC is retried every 2 seconds while observing. An open/unwired pot wiper cannot be detected reliably; an open/unwired switch reads OFF.
+Home > Pin Observer shows native GPIO3 ADC1 (default) or optional ADS1115 A0 raw count, millivolts, percentage, SX1509 connectivity, IO5 switch, raw trackball IO0–4 and GPIO0 BOOT. Inputs only; no pin direction changes on reserved native pins, no motor control. Screen refresh is limited to 100 ms and only changed rows redraw. Trackball reads its existing bank A register (including IO5), not an additional I2C transaction. Fast Hall pulses can be missed by the display; it is not a logic analyser. A disconnected ADC is retried every 2 seconds while observing. An open/unwired pot wiper cannot be detected reliably; an open/unwired switch reads OFF.
 
 | Connection | Destination |
 |---|---|
 | Pot outer high | 3.3 V |
-| Pot wiper | ADS1115 A0 |
+| Pot wiper | GPIO3 (default, only after strap check) OR ADS1115 A0 (optional) |
 | Pot outer low | GND |
 | Switch terminal 1 | Primary SX1509 (0x3E) IO5 |
 | Switch terminal 2 | GND |
@@ -70,4 +71,8 @@ Home > Pin Observer shows ADS1115 A0 signed raw count, millivolts, nominal 0–1
 | ADS1115 ADDR | GND (0x48) |
 | ADS1115 ALERT/RDY | Unconnected |
 
-The ADS1115 uses continuous conversion at 128 SPS, +/-4.096 V gain, but input voltage must stay within the 0–3.3 V supply rails. 125 uV/count; approximately 26400 counts at 3.3 V. Displayed percentage is voltage ratio, not shaft angle for logarithmic pots. Check outer terminals and wiper with an ohmmeter before wiring. Use 3.3 V logic/pull-ups. No new dependency or native GPIO allocation.
+The ADS1115 uses continuous conversion at 128 SPS, +/-4.096 V gain, but input voltage must stay within the 0–3.3 V supply rails. 125 uV/count; approximately 26400 counts at 3.3 V. Displayed percentage is voltage ratio, not shaft angle for logarithmic pots. Check outer terminals and wiper with an ohmmeter before wiring. Use 3.3 V logic/pull-ups. No new library dependency. The ADS1115 is optional; set PotConfig::USE_EXTERNAL_ADC=true to select it instead of GPIO3.
+
+### Native ADC (default): no ADS1115 needed
+
+Flash with GPIO3 disconnected. Open Home > Pin Observer. Only if it reads GPIO3 ADC1: READY / STRAP=0, power off and connect the pot as above. If BLOCKED / JTAG STRAP, leave GPIO3 disconnected and use an external ADC or reallocate another pin. Check that the physical board has no extra circuitry attached to GPIO3. STRAP_JTAG_SEL is checked read-only; no eFuses are changed. The check happens after boot and cannot prevent a strap conflict during reset if wired prematurely. GPIO3 is ADC1_CH2 and JTAG strapping is enabled only by the relevant eFuse; this code conservatively refuses if STRAP_JTAG_SEL is set. GPIO3 uses 12-bit readings (0–4095), 11 dB attenuation, four-sample averaging, and calibrated millivolts from separate ADC conversions. The native ADC can saturate near 3.1 V, and may have poor accuracy at the low end. Percentage is raw ADC scale rather than measured voltage or shaft angle. Never exceed 3.3 V input. An unwired ADC can float; READY means configuration is permitted, not pot detected. Verify boot at minimum, middle and maximum knob positions before permanent soldering.

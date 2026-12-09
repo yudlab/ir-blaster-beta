@@ -1,7 +1,7 @@
 #pragma once
 #include <Arduino.h>
 
-// ADS1115 AIN0, nominal 0..3.3 V. Only uses the existing Wire instance.
+// Native GPIO3 ADC1, or optional ADS1115 AIN0 on the existing Wire bus.
 class Potentiometer {
 public:
     void update(uint32_t now);
@@ -9,8 +9,12 @@ public:
     int16_t raw() const { return _raw; }
     int millivolts() const;
     int percentage() const;
+    bool strapBlocked() const { return _strapBlocked; }
 private:
     bool _configured = false;
+    bool _strapBlocked = false;
+    int _nativeMv = 0;
+    void updateNative(uint32_t now);
     bool _valid = false;
     bool _attempted = false;
     uint32_t _lastPoll = 0;
