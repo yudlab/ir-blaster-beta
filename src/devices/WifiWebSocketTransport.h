@@ -1,0 +1,20 @@
+#pragma once
+#include "DeviceTransport.h"
+#include <WebSocketsClient.h>
+
+class WifiWebSocketTransport final : public DeviceTransport {
+public:
+    bool begin(Handler handler) override;
+    void loop() override;
+    bool send(const char* text) override;
+    void stop() override;
+    const char* error() const override { return error_; }
+private:
+    WebSocketsClient socket_;
+    Handler handler_;
+    bool active_=false, socketStarted_=false, connected_=false;
+    bool failed_=false;
+    uint32_t started_=0;
+    const char* error_="";
+    void fail(const char* reason);
+};

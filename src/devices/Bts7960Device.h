@@ -1,0 +1,28 @@
+#pragma once
+#include "DeviceTransport.h"
+#include "devices/BtsWire.h"
+
+class Bts7960Device {
+public:
+    enum class State { Off, Connecting, Ready, Arming, Running, Fault };
+    explicit Bts7960Device(DeviceTransport& transport):transport_(transport){}
+    bool begin();
+    void update(bool inputValid,bool switchOn,int pot);
+    bool arm(bool reverse,bool inputValid,bool switchOn,int pot);
+    void stop(const char* reason="Stopped; reconnect to arm");
+    State state() const { return state_; }
+    const BtsWire::Status& status() const { return status_; }
+    const String& message() const { return message_; }
+private:
+    DeviceTransport& transport_;
+    State state_=State::Off;
+    BtsWire::Status status_{};
+    String message_;
+    bool pending_=false, closePending_=false;
+    char lastAction_=0;
+    uint32_t sentAt_=0, lastAck_=0, connectedAt_=0;
+    bool linkUp_=false;
+    void event(DeviceTransport::Event event,const uint8_t* p,size_t n);
+    bool send(char action,unsigned value);
+    void fault(const char* reason);
+};

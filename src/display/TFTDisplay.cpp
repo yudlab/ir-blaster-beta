@@ -62,7 +62,7 @@ void TFTDisplay::drawListRow(int visibleRow, const String& label, bool selected)
 }
 
 namespace {
-const char* const HOME_ITEMS[] = {"IR", "Trackball", "SD Toolbox", "System Information", "Mouse", "Keyboard", "Wi-Fi Explorer", "Bluetooth", "Camera", "Pin Observer", "Settings"};
+const char* const HOME_ITEMS[] = {"IR", "Trackball", "SD Toolbox", "System Information", "Mouse", "Keyboard", "Wi-Fi Explorer", "Bluetooth", "Camera", "Pin Observer", "Settings", "Devices"};
 constexpr int HOME_COUNT = sizeof(HOME_ITEMS) / sizeof(HOME_ITEMS[0]);
 constexpr int HOME_VISIBLE = 6;
 int homeStart(int selection) { return selection >= HOME_VISIBLE ? selection - HOME_VISIBLE + 1 : 0; }
@@ -289,4 +289,11 @@ void TFTDisplay::drawPinObserver(const String (&rows)[7], bool initial) {
         drawText(rows[i], 8, y + 2, 1, ST77XX_WHITE, ST77XX_BLACK);
         _lastObserverRows[i] = rows[i];
     }
+}
+
+void TFTDisplay::drawDeviceStatus(const String& first,const String& second) {
+    _tft.fillRect(0,155,_tft.width(),65,ST77XX_BLACK);
+    drawText(first.substring(0,50),8,160,1,ST77XX_GREEN,ST77XX_BLACK);
+    drawText(second.substring(0,50),8,176,1,ST77XX_WHITE,ST77XX_BLACK);
+    drawText("Pot switch OFF: stop   Hold: home",8,204,1,ST77XX_YELLOW,ST77XX_BLACK);
 }

@@ -20,6 +20,7 @@ public:
     void drawList(const String& title, const std::vector<String>& items,
                   int selectedItem, const String& footer);
     void updateSelection(int selectedItem);
+    void drawDeviceStatus(const String& first,const String& second);
     bool drawCameraJpeg(const uint8_t* jpeg, size_t len, const String& status);
     void drawCameraStatus(const String& status);
     void beginCameraPreview(bool qr);

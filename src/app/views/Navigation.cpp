@@ -14,7 +14,9 @@ bool Application::isStorageScreen() const {
 void Application::moveSelection(int direction) {
     int count = 1;
     switch (_screen) {
-        case Screen::HOME: count = 11; break;
+        case Screen::HOME: count = 12; break;
+        case Screen::DEVICES_MENU: count = 1; break;
+        case Screen::DEVICE_BTS7960: count = 3; break;
         case Screen::SETTINGS: count = 1; break;
         case Screen::TRACKBALL_SETTINGS: count = 3; break;
         case Screen::TRACKBALL_VERTICAL: case Screen::TRACKBALL_HORIZONTAL: count = 5; break;
@@ -51,6 +53,7 @@ void Application::select() {
     if (_usb.keyboardActive()) return;
     confirmSelection();
     if (_screen == Screen::HOME) openHomeItem();
+    else if (isDeviceScreen()) selectDevice();
     else if (isCameraScreen()) selectCamera();
     else if (isSettingsScreen()) selectSettings();
     else if (isUsbScreen()) selectUsb();
@@ -65,7 +68,8 @@ void Application::back() {
     _horizontalNav.clearCandidate();
     _verticalNav.reset();
     if (_usb.keyboardActive()) return;
-    if (isCameraScreen()) backCamera();
+    if (isDeviceScreen()) backDevice();
+    else if (isCameraScreen()) backCamera();
     else if (isSettingsScreen()) backSettings();
     else if (isUsbScreen()) backUsb();
     else if (isIrScreen()) backIr();
@@ -98,6 +102,7 @@ void Application::openHomeItem() {
         case 8: _screen = Screen::CAMERA_MENU; _selectedItem = 0; break;
         case 9: _screen = Screen::PIN_OBSERVER; break;
         case 10: _screen = Screen::SETTINGS; _selectedItem = 0; break;
+        case 11: _screen = Screen::DEVICES_MENU; _selectedItem = 0; break;
     }
     render();
 }
@@ -105,6 +110,7 @@ void Application::openHomeItem() {
 void Application::returnHome() {
     _horizontalNav.clearCandidate();
     _verticalNav.reset();
+    if (isDeviceScreen()) stopDevices();
     if (isCameraScreen()) _camera.end();
     if (isIrScreen()) _ir.cancel();
     if (isWifiScreen()) _wifi.stop();
@@ -115,7 +121,8 @@ void Application::returnHome() {
 }
 
 void Application::render() {
-    if (isCameraScreen()) renderCamera();
+    if (isDeviceScreen()) renderDevice();
+    else if (isCameraScreen()) renderCamera();
     else if (isSettingsScreen()) renderSettings();
     else if (isUsbScreen()) renderUsb();
     else if (isIrScreen()) renderIr();

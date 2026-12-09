@@ -14,3 +14,7 @@ To add a screen to an existing feature, keep its enum in that feature's contiguo
 Regression checklist: boot with/without SX1509; camera-independent SD mount and file browser paging; single IR capture/replay, ordered sequence capture/replay and cancellation; mouse movement, sensitivity persistence, click and long hold; keyboard TXT/KBD, DELAY cancellation, key release, return to menus; serial commands and LED confirmation. Verify on hardware before merging.
 
 - Bluetooth: `bluetooth/BluetoothService` owns BLE scan, connection and GATT discovery; `GattRegistry` maps standard UUIDs and decodes values; `views/BluetoothViews.cpp` owns device and characteristic navigation. Radio initialized only when scanning and stopped on exit.
+
+## Devices
+
+The Devices menu is a separate view with its own updateDevices() loop. DeviceTransport abstracts message transport; WifiWebSocketTransport handles Wi-Fi and WebSockets, and Bts7960Device handles the motor protocol, arming and heartbeat. The existing Wi-Fi Explorer is stopped before opening Devices; leaving or returning Home stops the motor session and releases Wi-Fi. Future UART or BLE implementations can implement DeviceTransport. See docs/DEVICES.md.

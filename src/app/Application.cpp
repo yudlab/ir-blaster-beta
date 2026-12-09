@@ -32,4 +32,5 @@ void Application::update() {
     updateBluetooth();
     updateCamera();
     updatePinObserver();
+    updateDevices();
 }
