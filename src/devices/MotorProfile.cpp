@@ -29,9 +29,9 @@ uint32_t MotorProfile::elapsed(uint32_t now) const {
     return mode_==Mode::Recording || mode_==Mode::Playing ?
         min(uint32_t(now-started_),BtsConfig::MaxProfileMs):0;
 }
-bool MotorProfile::beginRecord(uint32_t now,uint8_t pot,uint8_t cap) {
+bool MotorProfile::beginRecord(uint32_t now,uint8_t pot,uint8_t cap,uint8_t minimum) {
     cancel(); error_="";
-    if(pot>100 || cap<BtsConfig::MinimumDuty || cap>100) return fail("Invalid recording input");
+    if(pot>100 || !cap || cap>100 || minimum>100) return fail("Invalid recording input");
     if(!storage_.isMounted()) return fail("SD not mounted");
     if(!storage_.exists(DIR) && !storage_.createDirectory(DIR)) return fail("Cannot create BTS7960 folder");
     // Unique name; unfinished files use .tmp, never a playable extension.
@@ -44,7 +44,9 @@ bool MotorProfile::beginRecord(uint32_t now,uint8_t pot,uint8_t cap) {
     uint8_t header[HEADER]={};
     if(!file_ || file_.write(header,HEADER)!=HEADER) return fail("SD recording open failed");
     started_=segmentAt_=millis(); duration_=count_=0; hash_=SEED;
-    value_=pot; cap_=cap; mode_=Mode::Recording;
+    value_=pot; cap_=cap; minimum_=minimum; legacy_=false;
+    uint8_t meta[4]; put32(meta,uint32_t(cap_)|(uint32_t(minimum_)<<8));
+    hash_=mix(hash_,meta,4); mode_=Mode::Recording;
     return true;
 }
 bool MotorProfile::append(uint32_t length,uint8_t pot) {
@@ -65,8 +67,8 @@ bool MotorProfile::save(uint32_t now) {
     if(mode_!=Mode::Recording) return false;
     const uint32_t at=started_+elapsed(now);
     if(!append(at-segmentAt_,value_) || !duration_ || !count_) return fail("Empty or failed recording");
-    uint8_t h[HEADER]; memcpy(h,"BTR1",4);
-    put32(h+4,duration_); put32(h+8,count_); put32(h+12,hash_); put32(h+16,cap_);
+    uint8_t h[HEADER]; memcpy(h,"BTR2",4);
+    put32(h+4,duration_); put32(h+8,count_); put32(h+12,hash_); put32(h+16,uint32_t(cap_)|(uint32_t(minimum_)<<8));
     if(!file_.seek(0) || file_.write(h,HEADER)!=HEADER) return fail("SD header write failed");
     file_.flush();
     if(file_.getWriteError()) return fail("SD flush failed");
@@ -87,15 +89,20 @@ bool MotorProfile::prepare(const String& path) {
     cancel(); error_=""; path_=path;
     file_=storage_.openFile(path,FILE_READ);
     uint8_t h[HEADER];
-    if(!file_ || file_.isDirectory() || file_.read(h,HEADER)!=HEADER || memcmp(h,"BTR1",4)!=0)
-        return fail("Invalid BTR1 profile");
+    if(!file_ || file_.isDirectory() || file_.read(h,HEADER)!=HEADER)
+        return fail("Invalid motor profile");
+    legacy_=memcmp(h,"BTR1",4)==0;
+    if(!legacy_ && memcmp(h,"BTR2",4)!=0) return fail("Invalid motor profile version");
     duration_=get32(h+4); count_=get32(h+8); hash_=get32(h+12);
-    const uint32_t storedCap=get32(h+16);
+    const uint32_t meta=get32(h+16);
+    const uint32_t storedCap=legacy_?meta:(meta&255U);
+    const uint32_t storedMinimum=legacy_?30U:((meta>>8)&255U);
     if(!duration_ || duration_>BtsConfig::MaxProfileMs || !count_ || count_>MAX_RUNS ||
-       storedCap<BtsConfig::MinimumDuty || storedCap>100 ||
-       file_.size()!=HEADER+count_*RUN) return fail("Invalid profile size/cap");
-    cap_=uint8_t(storedCap);
-    uint32_t total=0,check=SEED;
+       !storedCap || storedCap>100 || storedMinimum>100 || (!legacy_ && (meta>>16)) ||
+       (legacy_ && storedCap<30) || file_.size()!=HEADER+count_*RUN)
+        return fail("Invalid profile size/cap");
+    cap_=uint8_t(storedCap); minimum_=uint8_t(storedMinimum);
+    uint32_t total=0,check=legacy_?SEED:mix(SEED,h+16,4);
     // Validate before arming; network is stopped during this scan.
     uint8_t b[RUN];
     for(uint32_t i=0;i<count_;++i) {

@@ -7,10 +7,9 @@ public:
     enum class State { Off, Connecting, Ready, Arming, Running, Fault };
     explicit Bts7960Device(DeviceTransport& transport):transport_(transport){}
     bool begin();
-    void update(bool inputValid,bool switchOn,int pot);
+    void update(bool inputValid,bool switchOn,int pot,uint8_t minimum,bool legacy=false);
     bool arm(bool inputValid,bool switchOn,int pot);
     int lastSentPot() const { return lastPot_; }
-    static unsigned requestedDuty(int pot,unsigned cap);
     bool busy() const { return state_==State::Arming || state_==State::Running; }
     void stop(const char* reason="Stopped; reconnect to arm");
     State state() const { return state_; }

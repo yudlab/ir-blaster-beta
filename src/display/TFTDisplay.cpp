@@ -292,8 +292,8 @@ void TFTDisplay::drawPinObserver(const String (&rows)[7], bool initial) {
 }
 
 void TFTDisplay::drawDeviceStatus(const String& first,const String& second) {
-    _tft.fillRect(0,166,_tft.width(),54,ST77XX_BLACK);
-    drawText(first.substring(0,50),8,170,1,ST77XX_GREEN,ST77XX_BLACK);
-    drawText(second.substring(0,50),8,184,1,ST77XX_WHITE,ST77XX_BLACK);
-    drawText("Pot switch OFF: stop   Hold: home",8,204,1,ST77XX_YELLOW,ST77XX_BLACK);
+    // Five menu rows end at y=194. Keep live status below the list.
+    _tft.fillRect(0,198,_tft.width(),24,ST77XX_BLACK);
+    drawText(first.substring(0,50),8,198,1,ST77XX_GREEN,ST77XX_BLACK);
+    drawText(second.substring(0,50),8,210,1,ST77XX_WHITE,ST77XX_BLACK);
 }

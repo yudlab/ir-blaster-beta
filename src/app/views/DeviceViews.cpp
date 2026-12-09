@@ -1,5 +1,7 @@
 #include "app/Application.h"
 #include "devices/Bts7960WifiConfig.h"
+#include "devices/MotorScale.h"
+#include <Preferences.h>
 
 namespace {
 constexpr char PROFILE_DIR[]="/BTS7960";
@@ -8,17 +10,35 @@ using State=Bts7960Device::State;
 using Mode=MotorProfile::Mode;
 }
 bool Application::isDeviceScreen() const {
-    return _screen>=Screen::DEVICES_MENU && _screen<=Screen::DEVICE_PLAY;
+    return _screen>=Screen::DEVICES_MENU && _screen<=Screen::DEVICE_SETTINGS;
 }
 bool Application::motorInputsValid() const { return _pot.valid() && _trackball.inputsReady(); }
 bool Application::motorSwitchOn() const { return _trackball.inputsReady() && !_trackball.potSwitchHigh(); }
 void Application::stopDevices() { _motorDevice.stop(); _motorProfile.cancel(); _motorNote=""; }
 int Application::deviceItemCount() const {
-    if(_screen==Screen::DEVICE_BTS7960) return 4;
+    if(_screen==Screen::DEVICE_BTS7960) return 5;
+    if(_screen==Screen::DEVICE_SETTINGS) return 100/BtsConfig::MinimumStep+1;
     if(_screen==Screen::DEVICE_PLAY) return 3;
     if(_screen==Screen::DEVICE_PROFILES)
         return int(_motorFiles.size())+(_motorFileOffset?1:0)+(_motorFilesMore?1:0)+1;
     return 1;
+}
+void Application::loadMotorSettings() {
+    Preferences prefs;
+    _motorMinimum=BtsConfig::DefaultMinimum;
+    if(prefs.begin("bts7960",true)) {
+        const uint8_t value=prefs.getUChar("minimum",BtsConfig::DefaultMinimum);
+        if(value<=100 && value%BtsConfig::MinimumStep==0) _motorMinimum=value;
+        prefs.end();
+    }
+}
+bool Application::saveMotorMinimum(uint8_t value) {
+    Preferences prefs;
+    if(value>100 || value%BtsConfig::MinimumStep || !prefs.begin("bts7960",false)) return false;
+    const bool ok=prefs.getUChar("minimum",255)==value || prefs.putUChar("minimum",value)==1;
+    prefs.end();
+    if(ok) _motorMinimum=value;
+    return ok;
 }
 void Application::loadMotorFiles() {
     _motorFiles.clear(); _motorFilesMore=false;
@@ -43,8 +63,16 @@ void Application::finishMotorRecording(uint32_t now) {
 }
 void Application::selectDevice() {
     if(_screen==Screen::DEVICES_MENU) {
-        _wifi.stop(); stopDevices(); _motorDevice.begin();
+        _wifi.stop(); stopDevices(); loadMotorSettings(); _motorDevice.begin();
         _screen=Screen::DEVICE_BTS7960; _selectedItem=0; render(); return;
+    }
+    if(_screen==Screen::DEVICE_SETTINGS) {
+        const uint8_t value=uint8_t(_selectedItem*BtsConfig::MinimumStep);
+        if(!saveMotorMinimum(value)) {
+            _motorNote="Flash save failed - setting unchanged";
+            signalTrackballError(); render(); return;
+        }
+        returnMotorPage("Minimum saved; reconnect to arm"); return;
     }
     if(_screen==Screen::DEVICE_PROFILES) {
         const int count=int(_motorFiles.size());
@@ -93,7 +121,7 @@ void Application::selectDevice() {
         if(_motorProfile.mode()==Mode::Recording) { finishMotorRecording(millis()); return; }
         if(_motorDevice.state()!=State::Running || _motorDevice.lastSentPot()<0) {
             _motorNote="Arm motor first to record"; signalTrackballError();
-        } else if(!_motorProfile.beginRecord(millis(),uint8_t(_motorDevice.lastSentPot()),uint8_t(_motorDevice.status().cap))) {
+        } else if(!_motorProfile.beginRecord(millis(),uint8_t(_motorDevice.lastSentPot()),uint8_t(_motorDevice.status().cap),_motorMinimum)) {
             _motorNote=_motorProfile.error(); signalTrackballError();
         } else _motorNote="Recording started";
     } else if(_selectedItem==2) {
@@ -103,15 +131,22 @@ void Application::selectDevice() {
             _motorDevice.stop(); _motorFileOffset=0; loadMotorFiles();
             _screen=Screen::DEVICE_PROFILES; _selectedItem=0; render(); return;
         }
-    } else {
+    } else if(_selectedItem==3) {
         if(_motorProfile.mode()==Mode::Recording) { finishMotorRecording(millis()); return; }
         _motorDevice.stop(); _motorDevice.begin();
+    } else {
+        if(_motorDevice.busy() || _motorProfile.mode()==Mode::Recording) {
+            _motorNote="Stop motor before changing minimum"; signalTrackballError();
+        } else {
+            stopDevices(); _screen=Screen::DEVICE_SETTINGS;
+            _selectedItem=_motorMinimum/BtsConfig::MinimumStep; render(); return;
+        }
     }
     render();
 }
 void Application::backDevice() {
     if(_screen==Screen::DEVICES_MENU) { returnHome(); return; }
-    if(_screen==Screen::DEVICE_PROFILES || _screen==Screen::DEVICE_PLAY) {
+    if(_screen==Screen::DEVICE_PROFILES || _screen==Screen::DEVICE_PLAY || _screen==Screen::DEVICE_SETTINGS) {
         returnMotorPage("Stopped; reconnect to arm"); return;
     }
     stopDevices(); _screen=Screen::DEVICES_MENU; _selectedItem=0; render();
@@ -124,7 +159,7 @@ void Application::updateDevices() {
     const int knob=_pot.percentage();
     const auto old=_motorDevice.state();
     const auto mode=_motorProfile.mode();
-    if(old==State::Arming && knob>BtsConfig::MinimumDuty) {
+    if(old==State::Arming && knob>BtsConfig::ArmKnobLimit) {
         _motorDevice.stop("Knob moved above 30% while arming");
     }
     if(mode==Mode::Recording && valid && !on) { finishMotorRecording(now); return; }
@@ -140,7 +175,8 @@ void Application::updateDevices() {
         }
     }
     const int desired=mode==Mode::Prepared || mode==Mode::Playing?_motorProfile.value():knob;
-    _motorDevice.update(valid,on,desired);
+    const bool profile=mode==Mode::Prepared || mode==Mode::Playing;
+    _motorDevice.update(valid,on,desired,profile?_motorProfile.minimum():_motorMinimum,profile && _motorProfile.legacy());
     now=millis();
     const auto state=_motorDevice.state();
     if(state==State::Fault && old!=state) signalTrackballError();
@@ -165,6 +201,15 @@ void Application::renderDevice() {
     if(_screen==Screen::DEVICES_MENU) {
         _display.drawList("DEVICES",{"BTS7960[WiFi]"},_selectedItem,"External devices"); return;
     }
+    if(_screen==Screen::DEVICE_SETTINGS) {
+        std::vector<String> items;
+        for(unsigned minimum=0;minimum<=100;minimum+=BtsConfig::MinimumStep) {
+            items.push_back(String("Minimum ")+String(minimum)+" / Max "+String(minimum+100)+
+                " (PWM "+String(MotorScale::duty(0,minimum,100))+"%)");
+        }
+        _display.drawList("MINIMUM SPEED",items,_selectedItem,
+            _motorNote.length()?_motorNote:"Select to save; motor stays stopped"); return;
+    }
     if(_screen==Screen::DEVICE_PROFILES) {
         std::vector<String> items;
         for(const auto& e:_motorFiles) items.push_back(e.name);
@@ -178,7 +223,7 @@ void Application::renderDevice() {
         _display.drawList("REPLAY RECORDING",{"Play once / STOP","Connect / reconnect","Cancel"},_selectedItem,"");
     } else {
         _display.drawList("BTS7960[WiFi]",{"Arm / STOP",_motorProfile.mode()==Mode::Recording?"Stop & save recording":"Start recording",
-            "Replay recordings","Connect / reconnect"},_selectedItem,"");
+            "Replay recordings","Connect / reconnect",String("Minimum speed: ")+String(_motorMinimum)},_selectedItem,"");
     }
     _motorLastStatus=""; _motorLastDetail=""; _motorStatusAt=0; drawMotorStatus();
 }
@@ -188,8 +233,16 @@ void Application::drawMotorStatus() {
     _motorStatusAt=now;
     const auto& st=_motorDevice.status();
     const String pot=motorInputsValid()?String(_pot.percentage())+"%":"--";
-    String first=String("Pot ")+pot+(motorSwitchOn()?" ON":" OFF")+" PWM "+String(st.actual)+"/"+String(st.target)+"%";
     const auto mode=_motorProfile.mode();
+    const bool profile=mode==Mode::Prepared || mode==Mode::Playing;
+    const unsigned minimum=profile?_motorProfile.minimum():_motorMinimum;
+    const unsigned raw=profile?_motorProfile.value():unsigned(_pot.percentage());
+    const bool legacy=profile && _motorProfile.legacy();
+    const unsigned level=legacy?(raw<30?30:raw):minimum+raw;
+    const unsigned top=legacy?100:minimum+100;
+    String first=String("Pot ")+pot+(motorSwitchOn()?" ON":" OFF")+" L "+
+        String(_motorDevice.state()==State::Running?level:0)+"/"+String(top)+
+        " PWM "+String(st.actual)+"%";
     String second=_motorNote.length()?_motorNote:_motorDevice.message();
     if(mode==Mode::Recording || mode==Mode::Playing) {
         const uint32_t t=_motorProfile.elapsed(now)/1000;

@@ -1,11 +1,6 @@
 #include "Bts7960Device.h"
 #include "devices/Bts7960WifiConfig.h"
-
-unsigned Bts7960Device::requestedDuty(int pot,unsigned cap) {
-    unsigned p=unsigned(constrain(pot,0,100));
-    if(p<BtsConfig::MinimumDuty) p=BtsConfig::MinimumDuty;
-    return p>cap?cap:p;
-}
+#include "devices/MotorScale.h"
 bool Bts7960Device::begin() {
     stop(); closePending_=false; status_={};
     state_=State::Connecting; message_="Connecting to motor AP";
@@ -68,9 +63,8 @@ bool Bts7960Device::arm(bool inputValid,bool switchOn,int pot) {
     if(state_!=State::Ready) return false;
     if(!inputValid) { message_="Pot or SX1509 input unavailable"; return false; }
     if(!switchOn) { message_="Turn pot switch ON"; return false; }
-    if(pot<0 || pot>BtsConfig::MinimumDuty) { message_="Set knob to 30% or below to arm"; return false; }
+    if(pot<0 || pot>BtsConfig::ArmKnobLimit) { message_="Set knob to 30% or below to arm"; return false; }
     if(!status_.ready || !status_.interlock) { message_="Remote interlock OPEN (D7)"; return false; }
-    if(status_.cap<BtsConfig::MinimumDuty) { message_="Remote max below 30% minimum"; return false; }
     state_=State::Arming; message_="Arm requested - waiting for ACK";
     Serial0.printf("[BTS] Arm requested, pot=%d%% pending=%d cap=%u\n",pot,int(pending_),status_.cap);
     // Queue even if an idle poll is awaiting its response.
@@ -81,7 +75,7 @@ void Bts7960Device::stop(const char* reason) {
     transport_.stop(); state_=State::Off; pending_=false; closePending_=false;
     linkUp_=false; status_={}; lastAction_=0; lastPot_=-1; message_=reason;
 }
-void Bts7960Device::update(bool inputValid,bool switchOn,int pot) {
+void Bts7960Device::update(bool inputValid,bool switchOn,int pot,uint8_t minimum,bool legacy) {
     if(state_==State::Off || (state_==State::Fault && !closePending_)) return;
     if(busy() && (!inputValid || !switchOn || pot<0 || pot>100)) {
         stop("Pot switch OFF / input unavailable"); return;
@@ -101,6 +95,6 @@ void Bts7960Device::update(bool inputValid,bool switchOn,int pot) {
     else if(state_==State::Running &&
         (lastPot_<0 || (pot!=lastPot_ && now-lastDutyAt_>=BtsConfig::ChangeMs) ||
          now-lastAck_>=BtsConfig::CommandMs)) {
-        if(send('D',requestedDuty(pot,status_.cap))) { lastPot_=pot; lastDutyAt_=now; }
+        if(send('D',MotorScale::duty(unsigned(pot),minimum,status_.cap,legacy))) { lastPot_=pot; lastDutyAt_=now; }
     }
 }
