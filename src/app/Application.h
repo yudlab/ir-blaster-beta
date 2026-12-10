@@ -84,7 +84,9 @@ private:
     String _motorNote;
     uint8_t _motorMinimum=30, _motorOnset=50, _motorBoost=0;
     bool _motorWaitZero=true;
-    unsigned motorComp() const { return unsigned(_motorOnset)*100+_motorBoost; }
+    bool _motorCompPending=false;
+    unsigned _motorCompDraft=5000;
+    unsigned motorComp() const { return _motorCompPending?_motorCompDraft:unsigned(_motorOnset)*100+_motorBoost; }
     bool saveMotorComp(uint8_t onset,uint8_t boost);
     void serviceMotorIdle();
     void loadMotorSettings();

@@ -19,7 +19,7 @@ void Bts7960Device::event(DeviceTransport::Event e,const uint8_t* p,size_t n) {
         linkUp_=true; connectedAt_=millis(); message_="Waiting for motor status"; return;
     }
     if(e==DeviceTransport::Event::Disconnected || e==DeviceTransport::Event::Error) {
-        fault(lastAction_=='C'?"Compensation rejected/link lost":transport_.error()); return;
+        fault(transport_.error()); return;
     }
     BtsWire::Status next{};
     if(e!=DeviceTransport::Event::Text || !BtsWire::parseStatus(p,n,next) ||
@@ -28,13 +28,21 @@ void Bts7960Device::event(DeviceTransport::Event e,const uint8_t* p,size_t n) {
        (status_.nonce && next.nonce==status_.nonce)) { fault("Invalid/late motor response"); return; }
     const char action=lastAction_;
     pending_=false; status_=next; lastAck_=millis();
+    if(next.extended) appliedComp_=next.compensation;
     if(!next.ready || next.reverse || !next.interlock) { fault("Motor/interlock fault - reconnect"); return; }
     if(state_==State::Connecting) {
         if(next.armed) { fault("Unexpected active motor"); return; }
         state_=State::Ready; readyAt_=lastAck_; message_="Connected - set knob to 0%";
     } else if(action=='C') {
         if(next.target || next.actual || next.armed!=(state_==State::Active)) { fault("Compensation ACK invalid"); return; }
-        appliedComp_=sentComp_;
+        if(!next.extended) { fault("Missing compensation status"); return; }
+        if(next.compensation!=sentComp_) {
+            if(next.compensation!=sentComp_/100*100 || sentComp_%100<=next.boostLimit) {
+                fault("Compensation ACK mismatch"); return;
+            }
+            message_="Boost unavailable - disabled";
+            Serial0.println("[BTS] Receiver reports boost disabled");
+        }
     } else if(state_==State::Starting && action=='A') {
         if(!next.armed) { fault("Control refused - reconnect"); return; }
         state_=State::Active; lastPot_=-1; message_="Live control - 0% stops";
@@ -71,6 +79,10 @@ void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minim
         transport_.stop(); linkUp_=false; closePending_=false; status_={}; lastPot_=-1; zeroPending_=false; return;
     }
     if(pending_ || !status_.nonce) return;
+    // Legacy servers expose no verified current-sense capability. Do not send
+    // C to them; their new-session default is uncompensated control.
+    if(!status_.extended) appliedComp_=comp=5000;
+    else if(comp%100>status_.boostLimit) comp=comp/100*100;
     if(state_==State::Ready) {
         if(appliedComp_!=comp) { sentComp_=comp; send('C',comp); }
         else if(inputValid && allowStart && now-readyAt_>=BtsConfig::SessionStartMs) {

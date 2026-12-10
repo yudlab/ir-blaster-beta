@@ -11,6 +11,9 @@ struct Command { uint32_t nonce=0; char action=0; unsigned value=0; };
 struct Status {
     uint32_t nonce=0;
     unsigned ready=0, armed=0, interlock=0, reverse=0, target=0, actual=0, cap=0;
+    // Optional extension. Legacy replies have no advertised sense capability.
+    bool extended=false;
+    unsigned boostLimit=0, compensation=5000;
 };
 struct Reader {
     const uint8_t* p;
@@ -47,7 +50,14 @@ inline bool parseStatus(const uint8_t* p,size_t n,Status& s) {
     Reader r{p,n}; uint32_t v[7]={};
     if(!r.prefix() || !r.number(s.nonce) || !s.nonce) return false;
     for(auto& x:v) if(!r.space() || !r.number(x) || x>100) return false;
-    if(r.pos!=n) return false;
+    s.extended=false; s.boostLimit=0; s.compensation=5000;
+    if(r.pos!=n) {
+        uint32_t limit=0, comp=0;
+        if(!r.space() || !r.number(limit) || limit>20 ||
+           !r.space() || !r.number(comp) || comp/100<10 || comp/100>80 ||
+           comp%100>limit || r.pos!=n) return false;
+        s.extended=true; s.boostLimit=unsigned(limit); s.compensation=unsigned(comp);
+    }
     s.ready=v[0]; s.armed=v[1]; s.interlock=v[2]; s.reverse=v[3];
     s.target=v[4]; s.actual=v[5]; s.cap=v[6];
     return s.ready<=1 && s.armed<=1 && s.interlock<=1 && s.reverse<=1 &&
@@ -58,7 +68,11 @@ inline void formatCommand(char (&out)[96],const Command& c) {
     snprintf(out,sizeof(out),"BTS1 %lu %c %u",(unsigned long)c.nonce,c.action,c.value);
 }
 inline void formatStatus(char (&out)[96],const Status& s) {
-    snprintf(out,sizeof(out),"BTS1 %lu %u %u %u %u %u %u %u",
-        (unsigned long)s.nonce,s.ready,s.armed,s.interlock,s.reverse,s.target,s.actual,s.cap);
+    if(s.extended)
+        snprintf(out,sizeof(out),"BTS1 %lu %u %u %u %u %u %u %u %u %u",
+            (unsigned long)s.nonce,s.ready,s.armed,s.interlock,s.reverse,s.target,s.actual,s.cap,s.boostLimit,s.compensation);
+    else
+        snprintf(out,sizeof(out),"BTS1 %lu %u %u %u %u %u %u %u",
+            (unsigned long)s.nonce,s.ready,s.armed,s.interlock,s.reverse,s.target,s.actual,s.cap);
 }
 }

@@ -12,14 +12,14 @@ using Mode=MotorProfile::Mode;
 bool Application::isDeviceScreen() const { return _screen>=Screen::DEVICES_MENU && _screen<=Screen::DEVICE_BOOST; }
 bool Application::motorInputsValid() const { return _pot.valid(); }
 void Application::stopDevices() {
-    _motorDevice.stop(); _motorProfile.cancel(); _motorSavePending=false; _motorWaitZero=true; _motorNote="";
+    _motorDevice.stop(); _motorProfile.cancel(); _motorSavePending=false; _motorCompPending=false; _motorWaitZero=true; _motorNote="";
 }
 int Application::deviceItemCount() const {
     if(_screen==Screen::DEVICE_BTS7960) return _motorDevice.state()==State::Fault || _motorDevice.state()==State::Off?5:4;
     if(_screen==Screen::DEVICE_SETTINGS) return 100/BtsConfig::MinimumStep+1;
     if(_screen==Screen::DEVICE_COMP) return 2;
     if(_screen==Screen::DEVICE_ONSET) return 15;
-    if(_screen==Screen::DEVICE_BOOST) return 21;
+    if(_screen==Screen::DEVICE_BOOST) return int(_motorDevice.status().boostLimit)+1;
     if(_screen==Screen::DEVICE_PLAY) return 2;
     if(_screen==Screen::DEVICE_PROFILES) return int(_motorFiles.size())+(_motorFileOffset?1:0)+(_motorFilesMore?1:0)+1;
     return 1;
@@ -82,6 +82,7 @@ void Application::completeMotorRecording() {
     render();
 }
 void Application::selectDevice() {
+    if(_motorCompPending) return;
     if(_screen==Screen::DEVICES_MENU) {
         _wifi.stop(); stopDevices(); loadMotorSettings(); _motorDevice.begin();
         _screen=Screen::DEVICE_BTS7960; _selectedItem=0; render(); return;
@@ -94,13 +95,25 @@ void Application::selectDevice() {
     }
     if(_screen==Screen::DEVICE_COMP) {
         _screen=_selectedItem==0?Screen::DEVICE_ONSET:Screen::DEVICE_BOOST;
-        _selectedItem=_screen==Screen::DEVICE_ONSET?(_motorOnset-10)/5:_motorBoost; render(); return;
+        _selectedItem=_screen==Screen::DEVICE_ONSET?(_motorOnset-10)/5:
+            min(int(_motorBoost),int(_motorDevice.status().boostLimit)); render(); return;
     }
     if(_screen==Screen::DEVICE_ONSET || _screen==Screen::DEVICE_BOOST) {
         const bool onset=_screen==Screen::DEVICE_ONSET;
-        const bool ok=saveMotorComp(onset?10+5*_selectedItem:_motorOnset,onset?_motorBoost:_selectedItem);
-        _motorNote=ok?"Saved; applied at zero PWM":"Flash save failed";
-        _screen=Screen::DEVICE_COMP; _selectedItem=onset?0:1; render(); return;
+        const unsigned requestedOnset=onset?10+5*_selectedItem:_motorOnset;
+        const unsigned requestedBoost=onset?_motorBoost:_selectedItem;
+        const auto& status=_motorDevice.status();
+        _screen=Screen::DEVICE_COMP; _selectedItem=onset?0:1;
+        if(!status.nonce || !status.extended) {
+            _motorNote="Connect updated receiver first";
+        } else if(requestedBoost>status.boostLimit) {
+            _motorNote="A0 calibration / boost limit";
+        } else {
+            _motorCompDraft=requestedOnset*100+requestedBoost;
+            _motorCompPending=true;
+            _motorNote="Applying; awaiting receiver ACK";
+        }
+        render(); return;
     }
     if(_screen==Screen::DEVICE_PROFILES) {
         const int count=int(_motorFiles.size());
@@ -156,6 +169,7 @@ void Application::selectDevice() {
     render();
 }
 void Application::backDevice() {
+    if(_motorCompPending) return;
     if(_screen==Screen::DEVICES_MENU) { returnHome(); return; }
     if(_screen==Screen::DEVICE_ONSET || _screen==Screen::DEVICE_BOOST) {
         _selectedItem=_screen==Screen::DEVICE_ONSET?0:1; _screen=Screen::DEVICE_COMP; render(); return;
@@ -187,6 +201,28 @@ void Application::updateDevices() {
     _motorDevice.update(valid,!manual || !_motorWaitZero || _motorSavePending,desired,
         playing?_motorProfile.minimum():_motorMinimum,playing && _motorProfile.legacy(),motorComp());
     now=millis(); const auto state=_motorDevice.state();
+    const auto& status=_motorDevice.status();
+    if(_motorCompPending && state==State::Fault) {
+        _motorCompPending=false; // keep last acknowledged settings in flash
+    } else if(_motorCompPending && status.extended && status.compensation==_motorCompDraft &&
+              !status.target && !status.actual) {
+        const unsigned draft=_motorCompDraft;
+        _motorCompPending=false;
+        const bool ok=saveMotorComp(draft/100,draft%100);
+        _motorNote=ok?"Applied and saved":"Flash save failed; restoring";
+        render(); return;
+    } else if(_motorCompPending && status.extended && _motorCompDraft%100>status.boostLimit) {
+        _motorCompPending=false; _motorNote="Boost unavailable; not saved";
+        render(); return;
+    }
+    // Recover old saved nonzero boost from the previous firmware's rejection
+    // loop. Do not send it to a receiver which cannot apply it.
+    if(!_motorCompPending && status.nonce && _motorBoost>status.boostLimit) {
+        const bool ok=saveMotorComp(_motorOnset,0);
+        _motorBoost=0; // even if NVS fails, keep this session safe
+        _motorNote=ok?"Boost reset: calibrate A0":"Boost off; flash save failed";
+        render(); return;
+    }
     if(_motorSavePending) {
         if(_motorDevice.zeroConfirmed() || state==State::Off || state==State::Fault) completeMotorRecording();
         else drawMotorStatus();
@@ -221,15 +257,20 @@ void Application::renderDevice() {
         _display.drawList("MINIMUM SPEED",items,_selectedItem,"Select to save; PWM zero"); return;
     }
     if(_screen==Screen::DEVICE_COMP) {
+        const auto& st=_motorDevice.status();
+        String hint=!st.nonce?"Connect receiver first":!st.extended?"Update receiver firmware":
+            !st.boostLimit?"A0 not calibrated; boost OFF":"0 boost = OFF";
         _display.drawList("LOAD COMPENSATION",{String("Onset: ")+String(_motorOnset)+"% of trip",
             String("Max boost: ")+String(_motorBoost)+" PWM points"},_selectedItem,
-            _motorNote.length()?_motorNote:"0 boost = OFF; calibrate receiver"); return;
+            _motorNote.length()?_motorNote:hint); return;
     }
     if(_screen==Screen::DEVICE_ONSET || _screen==Screen::DEVICE_BOOST) {
         const bool onset=_screen==Screen::DEVICE_ONSET; std::vector<String> items;
-        for(int i=0;i<(onset?15:21);++i) items.push_back(onset?String(10+i*5)+"% of trip":
+        const int limit=int(_motorDevice.status().boostLimit);
+        for(int i=0;i<(onset?15:limit+1);++i) items.push_back(onset?String(10+i*5)+"% of trip":
             i==0?String("0 - OFF"):String(i)+" PWM points");
-        _display.drawList(onset?"COMPENSATION ONSET":"MAX PWM BOOST",items,_selectedItem,"Select to save"); return;
+        _display.drawList(onset?"COMPENSATION ONSET":"MAX PWM BOOST",items,_selectedItem,
+            !onset && !limit?"Calibrate A0 on receiver first":"Select to apply and save"); return;
     }
     if(_screen==Screen::DEVICE_PROFILES) {
         std::vector<String> items;
