@@ -85,7 +85,7 @@ bool MotorProfile::readRun(uint32_t& length,uint8_t& pot) {
     length=get32(b); pot=b[4];
     return length>0 && length<=BtsConfig::MaxProfileMs && pot<=100;
 }
-bool MotorProfile::prepare(const String& path) {
+bool MotorProfile::prepare(const String& path,const std::function<void()>& service) {
     cancel(); error_=""; path_=path;
     file_=storage_.openFile(path,FILE_READ);
     uint8_t h[HEADER];
@@ -103,14 +103,14 @@ bool MotorProfile::prepare(const String& path) {
         return fail("Invalid profile size/cap");
     cap_=uint8_t(storedCap); minimum_=uint8_t(storedMinimum);
     uint32_t total=0,check=legacy_?SEED:mix(SEED,h+16,4);
-    // Validate before arming; network is stopped during this scan.
+    // Validate at zero output, servicing the live connection periodically.
     uint8_t b[RUN];
     for(uint32_t i=0;i<count_;++i) {
         if(file_.read(b,RUN)!=RUN) return fail("Truncated profile");
         const uint32_t n=get32(b);
         if(!n || n>duration_-total || b[4]>100) return fail("Invalid profile run");
         total+=n; check=mix(check,b,RUN);
-        if((i&127U)==0) yield();
+        if((i&31U)==0) { if(service) service(); yield(); }
     }
     if(total!=duration_ || check!=hash_ || !file_.seek(HEADER)) return fail("Profile integrity failed");
     if(!readRun(endAt_,value_)) return fail("Profile first run failed");

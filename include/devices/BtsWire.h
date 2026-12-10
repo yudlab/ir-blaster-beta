@@ -36,11 +36,12 @@ inline bool parseCommand(const uint8_t* p,size_t n,Command& c) {
     Reader r{p,n}; uint32_t value=0;
     if(!r.prefix() || !r.number(c.nonce) || !r.space() || r.pos>=n) return false;
     c.action=char(p[r.pos++]);
-    if(!r.space() || !r.number(value) || r.pos!=n || value>100) return false;
+    if(!r.space() || !r.number(value) || r.pos!=n || value>8020) return false;
     c.value=unsigned(value);
     return (c.action=='S' && c.value==0) ||
         (c.nonce && ((c.action=='Q' && c.value==0) ||
-         (c.action=='A' && c.value<=1) || c.action=='D'));
+         (c.action=='A' && c.value<=1) || (c.action=='D' && c.value<=100) ||
+         (c.action=='C' && c.value/100>=10 && c.value/100<=80 && c.value%100<=20)));
 }
 inline bool parseStatus(const uint8_t* p,size_t n,Status& s) {
     Reader r{p,n}; uint32_t v[7]={};

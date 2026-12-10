@@ -16,7 +16,7 @@ void Application::moveSelection(int direction) {
     switch (_screen) {
         case Screen::HOME: count = 12; break;
         case Screen::DEVICES_MENU: count = 1; break;
-        case Screen::DEVICE_BTS7960: case Screen::DEVICE_PROFILES: case Screen::DEVICE_PLAY: case Screen::DEVICE_SETTINGS: count = deviceItemCount(); break;
+        case Screen::DEVICE_BTS7960: case Screen::DEVICE_PROFILES: case Screen::DEVICE_PLAY: case Screen::DEVICE_SETTINGS: case Screen::DEVICE_COMP: case Screen::DEVICE_ONSET: case Screen::DEVICE_BOOST: count = deviceItemCount(); break;
         case Screen::SETTINGS: count = 1; break;
         case Screen::TRACKBALL_SETTINGS: count = 3; break;
         case Screen::TRACKBALL_VERTICAL: case Screen::TRACKBALL_HORIZONTAL: count = 5; break;

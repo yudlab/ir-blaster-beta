@@ -4,15 +4,16 @@
 
 class Bts7960Device {
 public:
-    enum class State { Off, Connecting, Ready, Arming, Running, Disarming, Fault };
+    enum class State { Off, Connecting, Ready, Starting, Active, Fault };
     explicit Bts7960Device(DeviceTransport& transport):transport_(transport){}
     bool begin();
-    void update(bool inputValid,int livePot,int desiredPot,uint8_t minimum,bool legacy=false);
-    bool arm(bool inputValid,int pot);
-    void disarm(const char* reason="Stopped - connected");
+    void update(bool inputValid,bool allowStart,int pot,uint8_t minimum,bool legacy,unsigned compensation);
     int lastSentPot() const { return lastPot_; }
-    bool busy() const { return state_==State::Arming || state_==State::Running || state_==State::Disarming; }
-    void stop(const char* reason="Stopped; reconnect to arm");
+    bool zeroConfirmed() const { return state_==State::Active && lastPot_==0 &&
+        status_.armed && !status_.target && !status_.actual; }
+    bool idle() const { return state_==State::Off || state_==State::Fault ||
+        state_==State::Ready || zeroConfirmed(); }
+    void stop(const char* reason="Disconnected");
     State state() const { return state_; }
     const BtsWire::Status& status() const { return status_; }
     const String& message() const { return message_; }
@@ -20,13 +21,12 @@ private:
     DeviceTransport& transport_;
     State state_=State::Off;
     BtsWire::Status status_{};
-    String message_,disarmReason_;
-    bool pending_=false, closePending_=false;
+    String message_;
+    bool pending_=false, closePending_=false, zeroPending_=false, linkUp_=false;
     char lastAction_=0;
-    uint32_t sentAt_=0, lastAck_=0, connectedAt_=0;
-    bool linkUp_=false;
+    uint32_t sentAt_=0,lastAck_=0,connectedAt_=0,readyAt_=0,lastDutyAt_=0;
     int lastPot_=-1;
-    uint32_t lastDutyAt_=0;
+    unsigned appliedComp_=UINT32_MAX,sentComp_=0;
     void event(DeviceTransport::Event event,const uint8_t* p,size_t n);
     bool send(char action,unsigned value);
     void fault(const char* reason);

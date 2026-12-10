@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include <FS.h>
+#include <functional>
 #include "storage/StorageManager.h"
 
 // BTR1/BTR2: 20-byte little-endian header, then 5-byte duration/pot runs.
@@ -13,7 +14,7 @@ public:
     bool beginRecord(uint32_t now,uint8_t pot,uint8_t cap,uint8_t minimum);
     bool sample(uint32_t now,uint8_t pot);
     bool save(uint32_t now);
-    bool prepare(const String& path);
+    bool prepare(const String& path,const std::function<void()>& service={});
     void startPlayback(uint32_t now);
     Step advance(uint32_t now,int lastSentPot);
     void cancel();
