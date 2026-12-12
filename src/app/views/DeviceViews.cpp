@@ -22,7 +22,8 @@ void Application::stopDevices() {
 }
 int Application::deviceItemCount() const {
     if(_screen==Screen::DEVICES_MENU) return 2;
-    if(_screen==Screen::DEVICE_BTS7690 || _screen==Screen::DEVICE_DEV5) return 2;
+    if(_screen==Screen::DEVICE_BTS7690) return _motorDevice.status().dev5Power?2:1;
+    if(_screen==Screen::DEVICE_DEV5) return 2;
     if(_screen==Screen::DEVICE_DEV5_SUB) return 2;
     if(_screen==Screen::DEVICE_BTS7960) return _motorDevice.state()==State::Fault || _motorDevice.state()==State::Off?8:7;
     if(_screen==Screen::DEVICE_SETTINGS) return _motorMaximum/BtsConfig::MinimumStep+1;
@@ -122,7 +123,7 @@ void Application::selectDevice() {
     }
     if(_screen==Screen::DEVICE_BTS7690) {
         ensureMotorConnection();
-        if(_selectedItem==1) _screen=Screen::DEVICE_DEV5;
+        if(_selectedItem==1 && _motorDevice.status().dev5Power) _screen=Screen::DEVICE_DEV5;
         else _screen=_motorProfile.mode()==Mode::Playing?Screen::DEVICE_PLAY:Screen::DEVICE_BTS7960;
         _selectedItem=0; render(); return;
     }
@@ -215,7 +216,7 @@ void Application::selectDevice() {
             else if(_motorDevice.status().cap!=_motorProfile.cap()) _motorNote="Profile cap differs";
             else if(!motorInputsValid() || _pot.percentage()!=0) _motorNote="Set knob to 0, then Play";
             else if(_motorProfile.combined() && (_motorCompEnabled || _motorProfile.peakDuty()>_motorMaximum)) _motorNote="Disable boost / check max PWM";
-            else if(!_motorProfile.initialMatches(_motorDevice)) _motorNote=String("Match Dev5: ")+_motorProfile.initialDescription();
+            else if(!_motorProfile.initialMatches(_motorDevice)) _motorNote=(!_motorDevice.status().dev5Power?String("Dev5 disabled; motor-only files only"):String("Match Dev5: ")+_motorProfile.initialDescription());
             else _motorProfile.startPlayback(millis());
         } else { returnMotorPage("Replay stopped"); return; }
         render(); return;
@@ -245,7 +246,7 @@ void Application::selectDevice() {
         } else {
             const bool ok=st.dev5Power?_motorProfile.beginSession(millis(),_motorDevice):
                 _motorProfile.beginRecord(millis(),uint8_t(_motorDevice.lastSentPot()),uint8_t(st.cap),0);
-            _motorNote=ok?(_motorProfile.combined()?"Recording PWM + Dev5":"Motor-only recording (legacy receiver)"):_motorProfile.error();
+            _motorNote=ok?(_motorProfile.combined()?"Recording PWM + Dev5":"Recording motor PWM"):_motorProfile.error();
             if(!ok) signalTrackballError();
         }
     } else if(_selectedItem>=3 && _selectedItem<=6) {
@@ -291,16 +292,19 @@ String Application::controllerStatus() const {
 String Application::controllerMotorLabel() const { return String("BTS7690")+controllerStatus(); }
 void Application::updateControllerMenu() {
     // Redraw only when status changes, never poll or reconnect from a view.
-    if(isControllerMenu() && _controllerLastView!=controllerStatus()) renderDevice();
+    if(isControllerMenu() && _controllerLastView!=controllerStatus()+String(_motorDevice.status().dev5Power?"|1":"|0")) renderDevice();
 }
 void Application::renderDevice() {
     if(isControllerMenu()) {
-        _controllerLastView=controllerStatus();
+        _controllerLastView=controllerStatus()+String(_motorDevice.status().dev5Power?"|1":"|0");
         if(_screen==Screen::DEVICES_MENU) {
-            _display.drawList("DEVICES",{_stopAllPending?"Stopping all tasks...":"Stop all tasks",String("ESP-CLIENT-SFFHY")+_controllerLastView},_selectedItem,
+            _display.drawList("DEVICES",{_stopAllPending?"Stopping all tasks...":"Stop all tasks",String("ESP-CLIENT-SFFHY")+controllerStatus()},_selectedItem,
                 _stopAllNote.length()?_stopAllNote:String("Back to Home stops motor"));
         } else {
-            _display.drawList("ESP-CLIENT-SFFHY",{controllerMotorLabel(),"Dev5+4444"},_selectedItem,"Shared Wi-Fi controller");
+            std::vector<String> items={controllerMotorLabel()};
+            if(_motorDevice.status().dev5Power) items.emplace_back("Dev5+4444");
+            if(_selectedItem>=int(items.size())) _selectedItem=0;
+            _display.drawList("ESP-CLIENT-SFFHY",items,_selectedItem,"Shared Wi-Fi controller");
         }
         return;
     }
@@ -343,7 +347,7 @@ void Application::renderDevice() {
     if(_screen==Screen::DEVICE_PLAY) {
         _display.drawList(_motorProfile.combined()?"REPLAY PWM + DEV5":"REPLAY RECORDING",{_motorProfile.mode()==Mode::Playing?"Stop replay":"Play once","Cancel"},_selectedItem,"");
     } else {
-        std::vector<String> items={"Start motor","Stop motor",_motorProfile.mode()==Mode::Recording?"Stop & save recording":"Record PWM + Dev5",
+        std::vector<String> items={"Start motor","Stop motor",_motorProfile.mode()==Mode::Recording?"Stop & save recording":(_motorDevice.status().dev5Power?"Record PWM + Dev5":"Record motor PWM"),
             "Replay recordings",String("Minimum speed: ")+String(_motorMinimum)+"%",String("Maximum speed: ")+String(_motorMaximum)+"%",_motorCompEnabled?"Load compensation: ON":"Load compensation: OFF"};
         if(_motorDevice.state()==State::Fault || _motorDevice.state()==State::Off) items.emplace_back("Reconnect");
         _display.drawList("BTS7690",items,_selectedItem,"");
