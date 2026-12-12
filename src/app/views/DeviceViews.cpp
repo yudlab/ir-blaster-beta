@@ -127,7 +127,12 @@ void Application::selectDevice() {
         _selectedItem=0; render(); return;
     }
     if(_screen==Screen::DEVICE_DEV5) {
-        _dev5Unit=uint8_t(_selectedItem); _screen=Screen::DEVICE_DEV5_SUB; _selectedItem=0; render(); return;
+        _dev5Unit=uint8_t(_selectedItem); _screen=Screen::DEVICE_DEV5_SUB;
+        const auto& st=_motorDevice.status();
+        const bool powered=_dev5Unit?st.power2:st.power1;
+        // Highlight explicit wake action for an OFF unit; browsing alone never actuates hardware.
+        _selectedItem=(!st.dev5Power || !st.buttonsReady || !powered)?1:0;
+        render(); return;
     }
     if(_screen==Screen::DEVICE_DEV5_SUB) {
         if(_motorSavePending || _motorProfile.mode()==Mode::Playing) { signalTrackballError(); return; }
