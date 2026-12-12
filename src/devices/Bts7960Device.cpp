@@ -61,7 +61,7 @@ bool Bts7960Device::send(char action,unsigned value) {
     return true;
 }
 bool Bts7960Device::queueButton(unsigned command) {
-    if(command>5 || state_!=State::Active || !status_.dev5 || !status_.buttonsReady ||
+    if(command>5 || state_!=State::Active || !status_.dev5Power || !status_.buttonsReady ||
        status_.buttonsBusy || buttonPending()) return false;
     queuedButton_=int(command); queuedButtonAt_=millis(); return true;
 }
@@ -114,6 +114,6 @@ void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minim
     } else if(queuedButton_>=0) {
         const unsigned command=unsigned(queuedButton_); queuedButton_=-1;
         // Duty changes/keepalive have priority. Auxiliary presses cannot renew the motor lease.
-        if(status_.dev5 && status_.buttonsReady && !status_.buttonsBusy) send('B',command);
+        if(status_.dev5Power && status_.buttonsReady && !status_.buttonsBusy) send('B',command);
     }
 }

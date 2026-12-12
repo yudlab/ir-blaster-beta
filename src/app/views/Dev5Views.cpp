@@ -1,40 +1,53 @@
 #include "app/Application.h"
 namespace {
-String unitStatus(unsigned mode,unsigned level) {
+String unitStatus(bool powered,unsigned mode,unsigned level) {
+    if(!powered) return "OFF";
     return String("M")+String(mode)+"/8 L"+String(level)+"/19";
 }
+bool known(const BtsWire::Status& st) { return st.dev5Power && st.buttonsReady; }
 String hint(const Bts7960Device& motor) {
     const auto& st=motor.status();
     if(motor.state()==Bts7960Device::State::Fault) return "Reconnect via BTS7960";
-    if(!st.nonce || motor.state()!=Bts7960Device::State::Active) return "Connecting to controller...";
-    if(!st.dev5) return "Dev5 disabled / update receiver";
-    if(!st.buttonsReady) return "Expander offline - check wiring";
-    if(motor.buttonPending() || st.buttonsBusy) return "Button pulse in progress";
-    if(st.buttonResult==2) return "Press refused - try after gap";
-    return "Estimated state; no feedback";
+    if(!st.nonce) return "Connecting to controller...";
+    if(!st.dev5) return "Dev5 not advertised by receiver";
+    if(!st.dev5Power) return "Receiver needs Dev5 power update";
+    if(!st.buttonsReady) return "SX1509 offline - check wiring";
+    const String prefix=st.simulated?"SIM: ":"";
+    if(motor.state()!=Bts7960Device::State::Active) return prefix+"Waiting for control session";
+    if(motor.buttonPending() || st.buttonsBusy) return prefix+"Button pulse / release gap";
+    if(st.buttonResult==2) return prefix+"Press refused - try again";
+    return st.simulated?"SIM: no physical output":"Estimated state; no feedback";
+}
+String key(const Bts7960Device& motor) {
+    const auto& s=motor.status();
+    return (known(s)?unitStatus(s.power1,s.mode1,s.level1):String("--"))+"|"+
+        (known(s)?unitStatus(s.power2,s.mode2,s.level2):String("--"))+"|"+hint(motor);
 }
 }
 void Application::renderDev5() {
     const auto& st=_motorDevice.status();
     const String message=hint(_motorDevice);
-    const bool known=st.dev5 && st.buttonsReady;
-    const String first=known?unitStatus(st.mode1,st.level1):String("--");
-    const String second=known?unitStatus(st.mode2,st.level2):String("--");
-    _dev5LastView=first+"|"+second+"|"+message;
+    const String first=known(st)?unitStatus(st.power1,st.mode1,st.level1):String("--");
+    const String second=known(st)?unitStatus(st.power2,st.mode2,st.level2):String("--");
+    _dev5LastView=key(_motorDevice);
     if(_screen==Screen::DEVICE_DEV5) {
-        _display.drawList("Dev5+4444",{String("Sub-device 1: ")+first,String("Sub-device 2: ")+second},
+        _display.drawList(st.simulated?"Dev5+4444 [SIM]":"Dev5+4444",{String("Sub-device 1: ")+first,String("Sub-device 2: ")+second},
             _selectedItem,message); return;
     }
     const unsigned mode=_dev5Unit?st.mode2:st.mode1, level=_dev5Unit?st.level2:st.level1;
-    const String label=String("Dev5+4444 / ")+String(unsigned(_dev5Unit)+1);
-    _display.drawList(label,{known?String("Mode: ")+String(mode)+"/8":String("Mode: --"),
-        known?String("Level +: ")+String(level)+"/19":String("Level +: --"),
-        known?String("Level -: ")+String(level)+"/19":String("Level -: --")},_selectedItem,message);
+    const bool powered=_dev5Unit?st.power2:st.power1;
+    const String label=String("Dev5+4444 / ")+String(unsigned(_dev5Unit)+1)+(st.simulated?" [SIM]":"");
+    String m="Mode: --", plus="Level +: --", minus="Level -: --";
+    if(known(st)) {
+        if(!powered) { m="Mode: OFF"; plus="Level +: Power ON"; minus="Level -: OFF"; }
+        else {
+            m=String("Mode: ")+String(mode)+"/8";
+            plus=String("Level +: ")+String(level)+"/19";
+            minus=level?String("Level -: ")+String(level)+"/19":String("Level -: Power OFF");
+        }
+    }
+    _display.drawList(label,{m,plus,minus},_selectedItem,message);
 }
 void Application::updateDev5View() {
-    const auto& st=_motorDevice.status();
-    const bool known=st.dev5 && st.buttonsReady;
-    const String first=known?unitStatus(st.mode1,st.level1):String("--");
-    const String second=known?unitStatus(st.mode2,st.level2):String("--");
-    if(first+"|"+second+"|"+hint(_motorDevice)!=_dev5LastView) renderDev5();
+    if(key(_motorDevice)!=_dev5LastView) renderDev5();
 }

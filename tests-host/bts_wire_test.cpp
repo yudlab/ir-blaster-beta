@@ -52,7 +52,13 @@ void testDev5Extension() {
     char text[96]; BtsWire::formatStatus(text,s);
     BtsWire::Status out{};
     assert(BtsWire::parseStatus(reinterpret_cast<const uint8_t*>(text),strlen(text),out));
-    assert(out.dev5 && out.buttonsReady && out.mode1==8 && out.level1==19 && out.mode2==1 && out.level2==0);
+    assert(out.dev5 && !out.dev5Power && out.buttonsReady && out.mode1==8 && out.level1==19 && out.mode2==1 && out.level2==0);
+    s.dev5Power=true; s.simulated=1; s.power2=0;
+    BtsWire::formatStatus(text,s);
+    assert(BtsWire::parseStatus(reinterpret_cast<const uint8_t*>(text),strlen(text),out));
+    assert(out.dev5Power && out.simulated && out.power1 && !out.power2);
+    s.level2=1; BtsWire::formatStatus(text,s);
+    assert(!BtsWire::parseStatus(reinterpret_cast<const uint8_t*>(text),strlen(text),out));
     BtsWire::Command c{};
     const char* good="BTS1 1 B 5"; const char* bad="BTS1 1 B 6";
     assert(BtsWire::parseCommand(reinterpret_cast<const uint8_t*>(good),strlen(good),c));

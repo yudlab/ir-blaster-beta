@@ -121,7 +121,9 @@ void Application::selectDevice() {
     if(_screen==Screen::DEVICE_DEV5_SUB) {
         const auto& st=_motorDevice.status();
         const unsigned level=_dev5Unit?st.level2:st.level1;
-        if((_selectedItem==1 && level>=19) || (_selectedItem==2 && !level)) return;
+        const bool powered=_dev5Unit?st.power2:st.power1;
+        // At zero, minus is a real power-off press. Plus wakes before increasing.
+        if((powered && _selectedItem==1 && level>=19) || (!powered && _selectedItem!=1)) return;
         if(!_motorDevice.queueButton(unsigned(_dev5Unit)*3+unsigned(_selectedItem))) signalTrackballError();
         render(); return;
     }
