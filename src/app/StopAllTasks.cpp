@@ -30,13 +30,13 @@ void Application::updateStopAllTasks() {
     const auto& s=_motorDevice.status();
     const bool ack=_motorDevice.stopAllAcknowledged();
     if(ack && !_stopAllAckAt) _stopAllAckAt=now;
-    const bool finished=ack && s.dev5Power && s.buttonsReady && !s.buttonsBusy && !s.power1 && !s.power2;
+    const bool finished=ack && s.dev5Power && s.buttonsReady && !s.buttonsBusy && !s.level1 && !s.level2;
     const bool failed=_motorDevice.state()==State::Fault || _motorDevice.state()==State::Off ||
         (ack && (!s.dev5Power || !s.buttonsReady)) ||
         now-_stopAllAt>=StopAllTimeoutMs ||
         (_stopAllAckAt && now-_stopAllAckAt>=ShutdownTimeoutMs);
     if(!finished && !failed) {
-        const String note=ack?String("Motor stopped; Dev5 powering off"):String("Requesting motor / Dev5 stop");
+        const String note=ack?String("Motor stopped; resetting Dev5 levels"):String("Requesting motor / Dev5 stop");
         if(note!=_stopAllNote) { _stopAllNote=note; render(); }
         return;
     }
@@ -50,11 +50,11 @@ void Application::updateStopAllTasks() {
         _motorNote=saved?String("Saved: ")+_motorProfile.path():_motorProfile.error();
     } else _motorNote="Stopped";
     _motorSavePending=false; _stopAllPending=false;
-    _stopAllNote=finished?(simulated?"Stopped (Dev5 SIM)":"Stop sequence complete"):
+    _stopAllNote=finished?(simulated?"Stopped (Dev5 SIM)":"Motor stopped; Dev5 zero, not OFF"):
         "Stop unconfirmed - check devices";
     if(saving) _stopAllNote+=saved?"; REC saved":"; REC save failed";
     if(_replayShutdownNote.length()) {
-        _stopAllNote=_replayShutdownNote+String(finished?"; stop complete":"; stop unconfirmed");
+        _stopAllNote=_replayShutdownNote+String(finished?"; motor stopped / Dev5 zero":"; stop unconfirmed");
         _replayShutdownNote="";
     }
     if(failed || !saved) signalTrackballError();
