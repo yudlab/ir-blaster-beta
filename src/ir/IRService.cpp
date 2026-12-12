@@ -386,12 +386,13 @@ bool IRService::isRecording(const String& path) {
 }
 
 void IRService::listFiles(const String& folder, bool database, std::vector<String>& items,
-                          size_t offset, size_t limit, bool& more) {
+                          size_t offset, size_t limit, bool& more, const std::function<void()>& progress) {
     items.clear(); more=false;
     File root=SD_MMC.open(folder);
     if (!root || !root.isDirectory()) return;
     size_t seen=0, scanned=0;
     for (File e=root.openNextFile();e;e=root.openNextFile()) {
+        if(progress) progress();
         const bool dir=e.isDirectory();
         String name=e.name();
         int slash=name.lastIndexOf('/');
@@ -449,13 +450,14 @@ String entryName(File& e) {
 }
 }
 
-void IRService::listBrandLetters(const String& folder,std::vector<String>& items) {
+void IRService::listBrandLetters(const String& folder,std::vector<String>& items,const std::function<void()>& progress) {
     items.clear();
     bool present[27]={};
     File root=SD_MMC.open(folder);
     if (!root || !root.isDirectory()) return;
     unsigned scanned=0;
     for(File e=root.openNextFile();e;e=root.openNextFile()) {
+        if(progress) progress();
         if(e.isDirectory()) {
             String name=entryName(e);
             if(name.length() && name[0]!='.') {
@@ -470,7 +472,7 @@ void IRService::listBrandLetters(const String& folder,std::vector<String>& items
 }
 
 void IRService::listBrands(const String& folder,char letter,std::vector<String>& items,
-                          size_t offset,size_t limit,bool& more) {
+                          size_t offset,size_t limit,bool& more,const std::function<void()>& progress) {
     items.clear(); more=false;
     if (!limit) return;
     // Bounded selection: keep at most one page plus lookahead, even if the
@@ -484,6 +486,7 @@ void IRService::listBrands(const String& folder,char letter,std::vector<String>&
         if (!root || !root.isDirectory()) return;
         unsigned scanned=0;
         for(File e=root.openNextFile();e;e=root.openNextFile()) {
+            if(progress) progress();
             bool dir=e.isDirectory();
             String name=entryName(e); e.close();
             if(dir && name.length() && name[0]!='.' && brandLetter(name)==letter) {

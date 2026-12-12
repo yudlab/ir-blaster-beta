@@ -85,7 +85,7 @@ Pot direction is inverted by default (`PotConfig::INVERT_PERCENTAGE=true`): the 
 
 ## Trackball indicators
 
-SX1509 primary 0x3E: idle blue heartbeat (250 ms every 1600 ms) and three quick selection flashes; running motor, recording, replay, shutdown, active Dev5 level/button pulse, IR recording/replay or USB keyboard job uses yellow (red+green, 800 ms fade in, 800 ms fade out, 400 ms dark). Active tasks take priority over selection/error flashes. Idle red error pulse is interleaved with blue rather than masking it. LED timings and yellow colour balance are configurable in include/config.h. No blocking animation delays. Direct GPIO PWM depends on the application loop; external driver mode provides hardware PWM.
+SX1509 primary 0x3E: idle blue heartbeat (250 ms every 1600 ms) and three quick selection flashes; running motor, recording, replay, shutdown, active Dev5 level/button pulse, IR recording/replay or USB keyboard job uses yellow (red+green, 800 ms fade in, 800 ms fade out, 400 ms dark). Loading uses a fast blue blink (150 ms on/off), starting immediately before storage work, and is serviced during IR directory/brand/CSV and SD Explorer scans. Loading temporarily takes priority over yellow; otherwise active tasks take priority over selection flashes. Automatic red error pulses are disabled; screen/serial diagnostics remain. LED timings and yellow colour balance are configurable in include/config.h. No blocking animation delays. Direct GPIO PWM depends on the application loop; external driver mode provides hardware PWM.
 
 ## Full-screen camera and trackball hold
 

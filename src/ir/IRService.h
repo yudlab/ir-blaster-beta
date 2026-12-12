@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <FS.h>
 #include <vector>
+#include <functional>
 #include <ESP32IRPulseKit.h>
 #include "IRDatabase.h"
 
@@ -30,10 +31,10 @@ public:
     bool beginDatabaseReplay(const IRDbCommand& command);
     static bool isRecording(const String& path);
     void listFiles(const String& folder, bool database, std::vector<String>& items,
-                   size_t offset, size_t limit, bool& more);
+                   size_t offset, size_t limit, bool& more, const std::function<void()>& progress={});
     void listBrands(const String& folder, char letter, std::vector<String>& items,
-                    size_t offset, size_t limit, bool& more);
-    void listBrandLetters(const String& folder, std::vector<String>& items);
+                    size_t offset, size_t limit, bool& more, const std::function<void()>& progress={});
+    void listBrandLetters(const String& folder, std::vector<String>& items, const std::function<void()>& progress={});
     const String& replayError() const { return _replayError; }
     bool replayFinished() const { return _replayFinished; }
     bool replaySucceeded() const { return _replaySucceeded; }

@@ -183,8 +183,10 @@ void Application::runSDAction(int action) {
 }
 
 void Application::refreshDirectory() {
+    LoadingLedScope loading(*this);
     _directoryEntries = _storage.listDirectory(
-        _currentPath, _directoryOffset, DIRECTORY_PAGE_SIZE, &_directoryHasMore);
+        _currentPath, _directoryOffset, DIRECTORY_PAGE_SIZE, &_directoryHasMore,
+        [this](){ updateTrackballLed(); });
     const int maxSelection = static_cast<int>(_directoryEntries.size()) + 3 +
                              (_directoryOffset > 0 ? 1 : 0) +
                              (_directoryHasMore ? 1 : 0);

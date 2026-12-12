@@ -116,7 +116,10 @@ void Application::updateTrackballLed() {
     if(!_ledManualOverride && now-_ledAnimationAt>=TrackballConfig::LED_ANIMATION_MS) {
         _ledAnimationAt=now;
         uint8_t r=0,g=0,b=0;
-        if(hasRunningTask()) {
+        if(_loadingLedDepth) {
+            if((now-_loadingLedAt)%TrackballConfig::LED_LOADING_PERIOD_MS<TrackballConfig::LED_LOADING_ON_MS)
+                b=TrackballConfig::LED_ON_BRIGHTNESS;
+        } else if(hasRunningTask()) {
             const uint32_t phase=now%TrackballConfig::LED_TASK_PERIOD_MS;
             const uint32_t fade=TrackballConfig::LED_TASK_FADE_MS;
             const uint32_t ramp=phase<fade?phase:phase<2*fade?2*fade-phase:0;
@@ -133,10 +136,7 @@ void Application::updateTrackballLed() {
             }
             if(_blueBlinkRemaining) b=_blueLedOn?TrackballConfig::LED_ON_BRIGHTNESS:0;
             else if(phase<TrackballConfig::LED_IDLE_ON_MS) b=TrackballConfig::LED_ON_BRIGHTNESS;
-            // Keep error indication, but don't mask the normal blue heartbeat.
-            if((_trackballError || _temporaryTrackballError) && phase>=1200 && phase<1400) {
-                r=TrackballConfig::LED_ON_BRIGHTNESS; b=0;
-            }
+            // Errors are reported on screen/serial, never by a standby red pulse.
         }
         _trackball.setRGBW(r,g,b,0);
     }
@@ -148,6 +148,25 @@ void Application::confirmSelection() {
     _blueBlinkRemaining=3; _blueLedOn=true;
     _blueBlinkNextAt=millis()+80;
     _ledAnimationAt=millis()-TrackballConfig::LED_ANIMATION_MS;
+    // Flush now, before selection invokes synchronous storage or drawing.
+    updateTrackballLed();
+}
+
+void Application::beginLoadingLed() {
+    if(_loadingLedDepth++!=0) return;
+    _loadingLedAt=millis();
+    _blueBlinkRemaining=0; _blueLedOn=false;
+    if(!_ledManualOverride) {
+        _trackball.setRGBW(0,0,TrackballConfig::LED_ON_BRIGHTNESS,0);
+        _trackball.updateLedOutput(_loadingLedAt);
+    }
+    _ledAnimationAt=_loadingLedAt-TrackballConfig::LED_ANIMATION_MS;
+}
+void Application::endLoadingLed() {
+    if(!_loadingLedDepth || --_loadingLedDepth) return;
+    // Resume yellow for running tasks or blue idle after the load.
+    _ledAnimationAt=millis()-TrackballConfig::LED_ANIMATION_MS;
+    updateTrackballLed();
 }
 
 void Application::updateTrackball() {

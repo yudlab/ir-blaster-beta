@@ -219,6 +219,17 @@ private:
     void beginInput();
     void armInputAfterStartup();
     void updateTrackballLed();
+    void beginLoadingLed();
+    void endLoadingLed();
+    unsigned _loadingLedDepth=0;
+    uint32_t _loadingLedAt=0;
+    struct LoadingLedScope {
+        Application& app;
+        explicit LoadingLedScope(Application& a):app(a) { app.beginLoadingLed(); }
+        ~LoadingLedScope() { app.endLoadingLed(); }
+        LoadingLedScope(const LoadingLedScope&)=delete;
+        LoadingLedScope& operator=(const LoadingLedScope&)=delete;
+    };
     bool hasRunningTask() const;
     bool _ledManualOverride=false;
     uint32_t _ledManualAt=0, _ledAnimationAt=0;
@@ -248,7 +259,7 @@ private:
     void selectUsb();
     void backUsb();
     void renderUsb();
-    void loadIrRecordings();
+    void loadIrRecordings(char restoreLetter=0);
     void showIrResult(const String& title, const String& body);
     void finishIrRecording();
     int irItemCount() const;

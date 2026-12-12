@@ -49,18 +49,24 @@ void Application::openIrBrowser(const String& root,bool database) {
     _irCsv=""; _irOffset=0; _irReturnSelection=0;
     loadIrRecordings();
 }
-void Application::loadIrRecordings() {
+void Application::loadIrRecordings(char restoreLetter) {
+    LoadingLedScope loading(*this);
+    const auto progress=[this](){ updateTrackballLed(); };
     _irItems.clear(); _irDbItems.clear(); _irHasMore=false;
     if (_irCsv.length()) {
-        if (!IRDatabase::list(_irCsv,_irOffset,IR_PAGE_SIZE,_irDbItems,_irHasMore)) {
+        if (!IRDatabase::list(_irCsv,_irOffset,IR_PAGE_SIZE,_irDbItems,_irHasMore,progress)) {
             _irCsv=""; _irOffset=_irFolderOffset; _irReturnSelection=_irFolderSelection;
             showIrResult("INVALID IRDB CSV","Expected functionname,protocol,device,subdevice,function");
             return;
         }
     } else if (_irDatabase && !_irFromStorage && _irFolder==_irRoot) {
-        if (!_irBrandLetter) _ir.listBrandLetters(_irRoot,_irItems);
-        else _ir.listBrands(_irRoot,_irBrandLetter,_irItems,_irOffset,IR_PAGE_SIZE,_irHasMore);
-    } else _ir.listFiles(_irFolder,_irDatabase,_irItems,_irOffset,IR_PAGE_SIZE,_irHasMore);
+        if (!_irBrandLetter) _ir.listBrandLetters(_irRoot,_irItems,progress);
+        else _ir.listBrands(_irRoot,_irBrandLetter,_irItems,_irOffset,IR_PAGE_SIZE,_irHasMore,progress);
+    } else _ir.listFiles(_irFolder,_irDatabase,_irItems,_irOffset,IR_PAGE_SIZE,_irHasMore,progress);
+    if(restoreLetter) {
+        for(size_t j=0;j<_irItems.size();++j)
+            if(_irItems[j].length() && _irItems[j][0]==restoreLetter) { _irReturnSelection=j; break; }
+    }
     _screen=Screen::IR_REPLAY_LIST;
     _selectedItem=constrain(_irReturnSelection,0,irItemCount()-1);
     render();
@@ -95,7 +101,8 @@ void Application::returnIrList() {
 }
 void Application::selectIr() {
     switch (_screen) {
-    case Screen::IR_MENU:
+    case Screen::IR_MENU: {
+        LoadingLedScope loading(*this);
         _irMenuSelection=_selectedItem; _irFromStorage=false;
         _irFolder=""; _irCsv=""; _irBrandLetter=0;
         if (!_storage.isMounted() && !_storage.begin()) {
@@ -115,6 +122,7 @@ void Application::selectIr() {
             openIrBrowser("/codes",true);
         } else openIrBrowser("/",false);
         return;
+    }
     case Screen::IR_REPLAY_LIST: {
         const int count=_irCsv.length()?_irDbItems.size():_irItems.size();
         if (_irOffset>0 && _selectedItem==count) {
@@ -170,9 +178,7 @@ void Application::backIr() {
         if (_irDatabase && !_irFromStorage && _irFolder==_irRoot && _irBrandLetter) {
             const char previous=_irBrandLetter;
             _irBrandLetter=0; _irOffset=0; _irReturnSelection=0;
-            _ir.listBrandLetters(_irRoot,_irItems);
-            for (size_t j=0;j<_irItems.size();++j) if(_irItems[j][0]==previous) _irReturnSelection=j;
-            loadIrRecordings(); return;
+            loadIrRecordings(previous); return;
         }
         if (_irFolder!=_irRoot) {
             _irFolder=parentPath(_irFolder); _irOffset=0; _irReturnSelection=0;

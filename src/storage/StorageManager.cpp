@@ -60,7 +60,7 @@ bool StorageManager::refresh() {
 }
 
 std::vector<StorageEntry> StorageManager::listDirectory(
-    const String& path, size_t offset, size_t limit, bool* hasMore) {
+    const String& path, size_t offset, size_t limit, bool* hasMore, const std::function<void()>& progress) {
     std::vector<StorageEntry> entries;
     if (hasMore) *hasMore = false;
     if (!_mounted || limit == 0) return entries;
@@ -78,6 +78,7 @@ std::vector<StorageEntry> StorageManager::listDirectory(
     size_t seen = 0;
     File file = directory.openNextFile();
     while (file) {
+        if(progress) progress();
         if (seen++ < offset) {
             file.close();
             file = directory.openNextFile();

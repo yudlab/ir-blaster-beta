@@ -87,12 +87,13 @@ bool IRDatabase::isCsv(const String& path) {
     return header(f);
 }
 bool IRDatabase::list(const String& path, size_t offset, size_t limit,
-                      std::vector<IRDbCommand>& items, bool& more) {
+                      std::vector<IRDbCommand>& items, bool& more, const std::function<void()>& progress) {
     items.clear(); more=false;
     File f=SD_MMC.open(path, FILE_READ);
     if (!f || f.isDirectory() || !header(f)) return false;
     String line; size_t seen=0, scanned=0;
     while (readLine(f, line)) {
+        if(progress) progress();
         IRDbCommand cmd;
         if (parse(line, cmd) && seen++ >= offset) {
             if (items.size()>=limit) { more=true; break; }

@@ -76,6 +76,7 @@ namespace TrackballConfig {
     constexpr uint8_t LED_YELLOW_RED = 255, LED_YELLOW_GREEN = 255;
     constexpr uint8_t LED_CLOCK_DIVIDER = 1;
     constexpr uint32_t LED_IDLE_PERIOD_MS = 1600, LED_IDLE_ON_MS = 250;
+    constexpr uint32_t LED_LOADING_PERIOD_MS = 300, LED_LOADING_ON_MS = 150;
     constexpr uint32_t LED_TASK_PERIOD_MS = 2000, LED_TASK_FADE_MS = 800;
     constexpr uint32_t LED_FRAME_MS = 16;
     constexpr uint32_t LED_ANIMATION_MS = 25;

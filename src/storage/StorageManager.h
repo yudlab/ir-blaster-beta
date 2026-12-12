@@ -4,6 +4,7 @@
 #include <FS.h>
 #include <SD_MMC.h>
 #include <vector>
+#include <functional>
 
 struct StorageEntry {
     String name;
@@ -28,7 +29,7 @@ public:
     bool refresh();
 
     std::vector<StorageEntry> listDirectory(const String& path, size_t offset = 0,
-                                            size_t limit = 40, bool* hasMore = nullptr);
+                                            size_t limit = 40, bool* hasMore = nullptr, const std::function<void()>& progress={});
     bool exists(const String& path) const;
     bool createDirectory(const String& path);
     bool remove(const String& path);
