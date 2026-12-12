@@ -31,6 +31,7 @@ private:
     char lastAction_=0;
     uint32_t sentAt_=0,lastAck_=0,connectedAt_=0,readyAt_=0,lastDutyAt_=0;
     int lastPot_=-1, queuedButton_=-1;
+    uint32_t queuedButtonAt_=0;
     unsigned appliedComp_=UINT32_MAX,sentComp_=0;
     void event(DeviceTransport::Event event,const uint8_t* p,size_t n);
     bool send(char action,unsigned value);

@@ -63,7 +63,7 @@ bool Bts7960Device::send(char action,unsigned value) {
 bool Bts7960Device::queueButton(unsigned command) {
     if(command>5 || state_!=State::Active || !status_.dev5 || !status_.buttonsReady ||
        status_.buttonsBusy || buttonPending()) return false;
-    queuedButton_=int(command); return true;
+    queuedButton_=int(command); queuedButtonAt_=millis(); return true;
 }
 void Bts7960Device::stop(const char* reason) {
     queuedButton_=-1;
@@ -86,6 +86,8 @@ void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minim
         if(linkUp_) transport_.send("BTS1 0 S 0");
         transport_.stop(); linkUp_=false; closePending_=false; status_={}; lastPot_=-1; zeroPending_=false; return;
     }
+    // A queued physical button press must not fire much later after duty traffic.
+    if(queuedButton_>=0 && now-queuedButtonAt_>=250) queuedButton_=-1;
     if(pending_ || !status_.nonce) return;
     // Legacy servers expose no verified current-sense capability. Do not send
     // C to them; their new-session default is uncompensated control.

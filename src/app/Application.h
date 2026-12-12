@@ -108,6 +108,7 @@ private:
     void backDevice();
     void renderDevice();
     void updateDevices();
+    void updateMotorDevice();
     void stopDevices();
     bool isMotorScreen() const;
     void ensureMotorConnection();
