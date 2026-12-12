@@ -30,9 +30,9 @@ void Application::updateStopAllTasks() {
     const auto& s=_motorDevice.status();
     const bool ack=_motorDevice.stopAllAcknowledged();
     if(ack && !_stopAllAckAt) _stopAllAckAt=now;
-    const bool finished=ack && s.dev5Power && s.buttonsReady && !s.buttonsBusy && !s.level1 && !s.level2;
+    const bool finished=ack && !s.armed && !s.target && !s.actual && (!s.dev5 || (s.dev5Power && s.buttonsReady && !s.buttonsBusy && !s.level1 && !s.level2));
     const bool failed=_motorDevice.state()==State::Fault || _motorDevice.state()==State::Off ||
-        (ack && (!s.dev5Power || !s.buttonsReady)) ||
+        (ack && s.dev5 && (!s.dev5Power || !s.buttonsReady)) ||
         now-_stopAllAt>=StopAllTimeoutMs ||
         (_stopAllAckAt && now-_stopAllAckAt>=ShutdownTimeoutMs);
     if(!finished && !failed) {
@@ -41,6 +41,7 @@ void Application::updateStopAllTasks() {
         return;
     }
     const bool simulated=s.simulated;
+    const bool motorOnly=!s.dev5;
     // Explicit disconnect after confirmed shutdown, or fail-safe stop on timeout.
     _motorDevice.stop("Stop all tasks");
     const bool saving=_motorSavePending;
@@ -50,7 +51,7 @@ void Application::updateStopAllTasks() {
         _motorNote=saved?String("Saved: ")+_motorProfile.path():_motorProfile.error();
     } else _motorNote="Stopped";
     _motorSavePending=false; _stopAllPending=false;
-    _stopAllNote=finished?(simulated?"Stopped (Dev5 SIM)":"Motor stopped; Dev5 zero, not OFF"):
+    _stopAllNote=finished?(motorOnly?"Motor stopped":simulated?"Stopped (Dev5 SIM)":"Motor stopped; Dev5 zero, not OFF"):
         "Stop unconfirmed - check devices";
     if(saving) _stopAllNote+=saved?"; REC saved":"; REC save failed";
     if(_replayShutdownNote.length()) {
