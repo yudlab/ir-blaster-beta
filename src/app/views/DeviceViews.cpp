@@ -86,13 +86,21 @@ void Application::loadMotorFiles() {
     }
     serviceMotorIdle();
 }
+void Application::finishCombinedReplay(const String& note) {
+    _motorProfile.cancel(); _motorRunning=false;
+    _screen=Screen::DEVICES_MENU; _selectedItem=0;
+    startStopAllTasks();
+    _motorNote=note; _replayShutdownNote=note; Serial0.println(note);
+}
 void Application::returnMotorPage(const String& note) {
+    if(_motorProfile.combined() && _motorProfile.mode()==Mode::Playing) { finishCombinedReplay(note); return; }
     _motorRunning=false; serviceMotorIdle(); _motorProfile.cancel(); _motorSavePending=false; _motorNote=note;
     if(isMotorScreen()) { _screen=Screen::DEVICE_BTS7960; _selectedItem=0; render(); }
     else if(isControllerMenu()) render();
 }
 void Application::finishMotorRecording(uint32_t now) {
     if(_motorSavePending) return;
+    _motorDevice.cancelQueuedButton();
     _motorSavePending=true; _motorSaveAt=now; _motorRunning=false;
     serviceMotorIdle(); _motorNote="Stopping before saving";
     if(isControllerMenu()) render();
@@ -122,6 +130,7 @@ void Application::selectDevice() {
         _dev5Unit=uint8_t(_selectedItem); _screen=Screen::DEVICE_DEV5_SUB; _selectedItem=0; render(); return;
     }
     if(_screen==Screen::DEVICE_DEV5_SUB) {
+        if(_motorSavePending || _motorProfile.mode()==Mode::Playing) { signalTrackballError(); return; }
         const auto& st=_motorDevice.status();
         const unsigned level=_dev5Unit?st.level2:st.level1;
         const bool powered=_dev5Unit?st.power2:st.power1;
@@ -200,6 +209,8 @@ void Application::selectDevice() {
             if(!_motorDevice.zeroConfirmed() || !_motorDevice.compensationConfirmed(motorComp())) _motorNote="Wait for connected zero PWM";
             else if(_motorDevice.status().cap!=_motorProfile.cap()) _motorNote="Profile cap differs";
             else if(!motorInputsValid() || _pot.percentage()!=0) _motorNote="Set knob to 0, then Play";
+            else if(_motorProfile.combined() && (_motorCompEnabled || _motorProfile.peakDuty()>_motorMaximum)) _motorNote="Disable boost / check max PWM";
+            else if(!_motorProfile.initialMatches(_motorDevice)) _motorNote=String("Match Dev5: ")+_motorProfile.initialDescription();
             else _motorProfile.startPlayback(millis());
         } else { returnMotorPage("Replay stopped"); return; }
         render(); return;
@@ -215,15 +226,23 @@ void Application::selectDevice() {
         }
     } else if(_selectedItem==1) {
         _motorRunning=false;
-        if(_motorProfile.mode()==Mode::Recording) { finishMotorRecording(millis()); return; }
+        // Stop the motor without ending the shared session; Dev5 can continue.
         serviceMotorIdle(); _motorNote="Stop requested";
     } else if(_selectedItem==2) {
         if(_motorProfile.mode()==Mode::Recording) { finishMotorRecording(millis()); return; }
-        if(!_motorRunning || _motorDevice.state()!=State::Active || _motorDevice.lastSentPot()<0) {
-            _motorNote="Start motor first"; signalTrackballError();
-        } else if(!_motorProfile.beginRecord(millis(),uint8_t(_motorDevice.lastSentPot()),uint8_t(_motorDevice.status().cap),0)) {
-            _motorNote=_motorProfile.error(); signalTrackballError();
-        } else _motorNote="Recording started";
+        const auto& st=_motorDevice.status();
+        if(_motorDevice.state()!=State::Active || _motorDevice.lastSentPot()<0) {
+            _motorNote="Wait for control ready"; signalTrackballError();
+        } else if(_motorCompEnabled || !_motorDevice.compensationConfirmed(5000)) {
+            _motorNote="Disable load compensation first"; signalTrackballError();
+        } else if(st.dev5Power && (!st.buttonsReady || st.buttonsBusy || _motorDevice.buttonPending())) {
+            _motorNote="Wait for Dev5 ready and idle"; signalTrackballError();
+        } else {
+            const bool ok=st.dev5Power?_motorProfile.beginSession(millis(),_motorDevice):
+                _motorProfile.beginRecord(millis(),uint8_t(_motorDevice.lastSentPot()),uint8_t(st.cap),0);
+            _motorNote=ok?(_motorProfile.combined()?"Recording PWM + Dev5":"Motor-only recording (legacy receiver)"):_motorProfile.error();
+            if(!ok) signalTrackballError();
+        }
     } else if(_selectedItem>=3 && _selectedItem<=6) {
         if(_motorRunning || _motorProfile.mode()==Mode::Recording || !_motorDevice.idle() || _pot.percentage()!=0) {
             _motorNote="Stop motor; set knob to 0"; signalTrackballError();
@@ -317,9 +336,9 @@ void Application::renderDevice() {
         _display.drawList("SAVED RECORDINGS",items,_selectedItem,_motorNote.length()?_motorNote:"Select recording"); return;
     }
     if(_screen==Screen::DEVICE_PLAY) {
-        _display.drawList("REPLAY RECORDING",{_motorProfile.mode()==Mode::Playing?"Stop replay":"Play once","Cancel"},_selectedItem,"");
+        _display.drawList(_motorProfile.combined()?"REPLAY PWM + DEV5":"REPLAY RECORDING",{_motorProfile.mode()==Mode::Playing?"Stop replay":"Play once","Cancel"},_selectedItem,"");
     } else {
-        std::vector<String> items={"Start motor","Stop motor",_motorProfile.mode()==Mode::Recording?"Stop & save recording":"Start recording",
+        std::vector<String> items={"Start motor","Stop motor",_motorProfile.mode()==Mode::Recording?"Stop & save recording":"Record PWM + Dev5",
             "Replay recordings",String("Minimum speed: ")+String(_motorMinimum)+"%",String("Maximum speed: ")+String(_motorMaximum)+"%",_motorCompEnabled?"Load compensation: ON":"Load compensation: OFF"};
         if(_motorDevice.state()==State::Fault || _motorDevice.state()==State::Off) items.emplace_back("Reconnect");
         _display.drawList("BTS7960[WiFi]",items,_selectedItem,"");
@@ -334,7 +353,7 @@ void Application::drawMotorStatus() {
     const bool playing=mode==Mode::Playing;
     const bool live=_motorDevice.state()==State::Active && motorInputsValid() && !_motorSavePending &&
         (playing || _motorRunning);
-    const unsigned level=live?(playing?MotorScale::duty(_motorProfile.value(),_motorProfile.minimum(),st.cap,_motorProfile.legacy()):
+    const unsigned level=live?(playing?(_motorProfile.combined()?_motorProfile.value():MotorScale::duty(_motorProfile.value(),_motorProfile.minimum(),st.cap,_motorProfile.legacy())):
         MotorScale::manualLevel(true,unsigned(_pot.percentage()),_motorMinimum,_motorMaximum)):0;
     const String pot=motorInputsValid()?String(_pot.percentage())+"%":"--";
     String first=String("Pot ")+pot+" Level "+String(level)+"% PWM "+String(st.actual)+"%";
@@ -344,8 +363,9 @@ void Application::drawMotorStatus() {
         const uint32_t t=_motorProfile.elapsed(now)/1000;
         second=String(playing?"PLAY ":"REC ")+String(t/60)+"m "+String(t%60)+"s";
         if(playing) second+=" / "+String(_motorProfile.duration()/1000)+"s";
+        if(_motorProfile.combined()) second+=" + DEV5";
     } else if(mode==Mode::Prepared && _motorDevice.state()==State::Active && !_motorNote.length()) {
-        second=String("Ready: ")+String(_motorProfile.duration()/1000)+"s; knob 0, Play";
+        second=_motorProfile.combined()?String("Start: ")+_motorProfile.initialDescription():String("Ready: ")+String(_motorProfile.duration()/1000)+"s; knob 0, Play";
     } else if(_screen==Screen::DEVICE_BTS7960 && _motorDevice.state()==State::Active && !_motorNote.length())
         second=_motorRunning?"Running - Stop motor to stop":"Stopped - knob 0, Start motor";
     if(first==_motorLastStatus && second==_motorLastDetail) return;

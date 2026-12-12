@@ -26,10 +26,11 @@ String key(const Bts7960Device& motor) {
 }
 void Application::renderDev5() {
     const auto& st=_motorDevice.status();
-    const String message=hint(_motorDevice);
+    const String message=_motorProfile.mode()==MotorProfile::Mode::Playing?String("Replay: manual buttons locked"):
+        _motorSavePending?String("Saving: buttons locked"):hint(_motorDevice);
     const String first=known(st)?unitStatus(st.power1,st.mode1,st.level1):String("--");
     const String second=known(st)?unitStatus(st.power2,st.mode2,st.level2):String("--");
-    _dev5LastView=key(_motorDevice);
+    _dev5LastView=key(_motorDevice)+String(unsigned(_motorProfile.mode()))+String(_motorSavePending?1:0);
     if(_screen==Screen::DEVICE_DEV5) {
         _display.drawList(st.simulated?"Dev5+4444 [SIM]":"Dev5+4444",{String("Sub-device 1: ")+first,String("Sub-device 2: ")+second},
             _selectedItem,message); return;
@@ -49,5 +50,5 @@ void Application::renderDev5() {
     _display.drawList(label,{m,plus,minus},_selectedItem,message);
 }
 void Application::updateDev5View() {
-    if(key(_motorDevice)!=_dev5LastView) renderDev5();
+    if(key(_motorDevice)+String(unsigned(_motorProfile.mode()))+String(_motorSavePending?1:0)!=_dev5LastView) renderDev5();
 }

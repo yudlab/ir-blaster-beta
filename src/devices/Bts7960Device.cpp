@@ -54,6 +54,7 @@ void Bts7960Device::event(DeviceTransport::Event e,const uint8_t* p,size_t n) {
         }
     } else if(action=='B') {
         if(!next.dev5 || next.armed!=(state_==State::Active) || !next.buttonResult) { fault("Invalid auxiliary ACK"); return; }
+        ++buttonAckSerial_; buttonAckAccepted_=next.buttonResult==1;
     } else if(state_==State::Starting && action=='A') {
         if(!next.armed) { fault("Control refused - reconnect"); return; }
         state_=State::Active; lastPot_=-1; message_="Control ready";
@@ -63,6 +64,7 @@ void Bts7960Device::event(DeviceTransport::Event e,const uint8_t* p,size_t n) {
 }
 bool Bts7960Device::send(char action,unsigned value) {
     if(pending_ || !status_.nonce) return false;
+    if(action=='B') sentButton_=value;
     BtsWire::Command c{status_.nonce,action,value};
     char text[96]; BtsWire::formatCommand(text,c);
     pending_=true; lastAction_=action; sentAt_=millis();
@@ -83,7 +85,7 @@ void Bts7960Device::stop(const char* reason) {
     transport_.stop(); state_=State::Off; pending_=closePending_=zeroPending_=linkUp_=false;
     status_={}; lastAction_=0; lastPot_=-1; appliedComp_=UINT32_MAX; message_=reason;
 }
-void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minimum,bool legacy,unsigned comp,unsigned maximum) {
+void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minimum,bool legacy,unsigned comp,unsigned maximum,bool rawDuty) {
     if(state_==State::Off || (state_==State::Fault && !closePending_)) return;
     if(!stopAllRequested_ && (state_==State::Starting || state_==State::Active) &&
         (!inputValid || pot<0 || pot>100)) fault("Pot input unavailable - reconnect");
@@ -125,7 +127,7 @@ void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minim
     if(zeroPending_) pot=0;
     if(lastPot_<0 || (pot!=lastPot_ && (pot==0 || now-lastDutyAt_>=BtsConfig::ChangeMs)) ||
        now-lastAck_>=BtsConfig::CommandMs) {
-        if(send('D',MotorScale::boundedDuty(MotorScale::duty(unsigned(pot),minimum,status_.cap,legacy),maximum,status_.cap,appliedComp_%100))) {
+        if(send('D',MotorScale::boundedDuty(rawDuty?unsigned(pot):MotorScale::duty(unsigned(pot),minimum,status_.cap,legacy),maximum,status_.cap,appliedComp_%100))) {
             lastPot_=pot; lastDutyAt_=now; if(pot==0) zeroPending_=false;
         }
     } else if(queuedButton_>=0) {

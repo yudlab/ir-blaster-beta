@@ -102,6 +102,7 @@ private:
     void loadMotorFiles();
     void finishMotorRecording(uint32_t now);
     void returnMotorPage(const String& note);
+    void finishCombinedReplay(const String& note);
     String _motorLastStatus, _motorLastDetail;
     bool isDeviceScreen() const;
     void selectDevice();
@@ -114,7 +115,7 @@ private:
     void updateStopAllTasks();
     bool _stopAllPending=false;
     uint32_t _stopAllAt=0, _stopAllAckAt=0;
-    String _stopAllNote;
+    String _stopAllNote, _replayShutdownNote;
     bool isMotorScreen() const;
     void ensureMotorConnection();
     bool isControllerMenu() const;

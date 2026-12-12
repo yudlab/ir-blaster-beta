@@ -111,6 +111,9 @@ void Application::returnHome() {
     if(_stopAllPending) return; // Keep the stop sequence alive until confirmed or failed.
     _horizontalNav.clearCandidate();
     _verticalNav.reset();
+    if (isDeviceScreen() && _motorProfile.combined() && _motorProfile.mode()==MotorProfile::Mode::Playing) {
+        finishCombinedReplay("Replay stopped from Home"); return;
+    }
     if (isDeviceScreen()) stopDevices();
     if (isCameraScreen()) _camera.end();
     if (isIrScreen()) _ir.cancel();

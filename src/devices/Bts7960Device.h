@@ -7,12 +7,16 @@ public:
     enum class State { Off, Connecting, Ready, Starting, Active, Fault };
     explicit Bts7960Device(DeviceTransport& transport):transport_(transport){}
     bool begin();
-    void update(bool inputValid,bool allowStart,int pot,uint8_t minimum,bool legacy,unsigned compensation,unsigned maximum=100);
+    void update(bool inputValid,bool allowStart,int pot,uint8_t minimum,bool legacy,unsigned compensation,unsigned maximum=100,bool rawDuty=false);
     bool queueButton(unsigned command);
     void requestStopAll();
     bool stopAllAcknowledged() const { return stopAllAcked_; }
     bool buttonPending() const { return queuedButton_>=0 || (pending_ && lastAction_=='B'); }
     int lastSentPot() const { return lastPot_; }
+    uint32_t buttonAckSerial() const { return buttonAckSerial_; }
+    unsigned buttonAckCommand() const { return sentButton_; }
+    bool buttonAckAccepted() const { return buttonAckAccepted_; }
+    void cancelQueuedButton() { queuedButton_=-1; }
     bool zeroConfirmed() const { return state_==State::Active && lastPot_==0 &&
         status_.armed && !status_.target && !status_.actual; }
     bool compensationConfirmed(unsigned requested) const {
@@ -34,7 +38,9 @@ private:
     char lastAction_=0;
     uint32_t sentAt_=0,lastAck_=0,connectedAt_=0,readyAt_=0,lastDutyAt_=0;
     int lastPot_=-1, queuedButton_=-1;
-    uint32_t queuedButtonAt_=0;
+    uint32_t queuedButtonAt_=0, buttonAckSerial_=0;
+    unsigned sentButton_=0;
+    bool buttonAckAccepted_=false;
     unsigned appliedComp_=UINT32_MAX,sentComp_=0;
     void event(DeviceTransport::Event event,const uint8_t* p,size_t n);
     bool send(char action,unsigned value);

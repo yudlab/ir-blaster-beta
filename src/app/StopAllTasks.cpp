@@ -7,6 +7,7 @@ constexpr uint32_t StopAllTimeoutMs=65000, ShutdownTimeoutMs=20000;
 }
 void Application::startStopAllTasks() {
     if(_stopAllPending) return;
+    _replayShutdownNote="";
     _stopAllPending=true; _stopAllAt=millis(); _stopAllAckAt=0;
     _motorRunning=false; _motorCompEnabled=false;
     // Freeze the recording at the moment Stop All is selected, not at the end
@@ -52,6 +53,10 @@ void Application::updateStopAllTasks() {
     _stopAllNote=finished?(simulated?"Stopped (Dev5 SIM)":"Stop sequence complete"):
         "Stop unconfirmed - check devices";
     if(saving) _stopAllNote+=saved?"; REC saved":"; REC save failed";
+    if(_replayShutdownNote.length()) {
+        _stopAllNote=_replayShutdownNote+String(finished?"; stop complete":"; stop unconfirmed");
+        _replayShutdownNote="";
+    }
     if(failed || !saved) signalTrackballError();
     render();
 }
