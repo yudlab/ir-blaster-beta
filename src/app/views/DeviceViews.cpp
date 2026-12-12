@@ -23,7 +23,7 @@ void Application::stopDevices() {
 int Application::deviceItemCount() const {
     if(_screen==Screen::DEVICES_MENU) return 2;
     if(_screen==Screen::DEVICE_BTS7690 || _screen==Screen::DEVICE_DEV5) return 2;
-    if(_screen==Screen::DEVICE_DEV5_SUB) return 3;
+    if(_screen==Screen::DEVICE_DEV5_SUB) return 2;
     if(_screen==Screen::DEVICE_BTS7960) return _motorDevice.state()==State::Fault || _motorDevice.state()==State::Off?8:7;
     if(_screen==Screen::DEVICE_SETTINGS) return _motorMaximum/BtsConfig::MinimumStep+1;
     if(_screen==Screen::DEVICE_MAX) return (100-_motorMinimum)/BtsConfig::MinimumStep+1;
@@ -139,8 +139,8 @@ void Application::selectDevice() {
         const auto& st=_motorDevice.status();
         const unsigned level=_dev5Unit?st.level2:st.level1;
         const bool powered=_dev5Unit?st.power2:st.power1;
-        // At zero, minus is a real power-off press. Plus wakes before increasing.
-        if((powered && _selectedItem==1 && level>=19) || (!powered && _selectedItem!=1)) return;
+        // Plus wakes before increasing; Mode resets level to zero.
+        if(_selectedItem<0 || _selectedItem>1 || (powered && _selectedItem==1 && level>=19) || (!powered && _selectedItem!=1)) return;
         if(!_motorDevice.queueButton(unsigned(_dev5Unit)*3+unsigned(_selectedItem))) signalTrackballError();
         render(); return;
     }
