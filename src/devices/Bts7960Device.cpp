@@ -75,7 +75,7 @@ void Bts7960Device::requestStopAll() {
     queuedButton_=-1; stopAllRequested_=true; stopAllAcked_=false;
 }
 bool Bts7960Device::queueButton(unsigned command) {
-    if(stopAllRequested_ || command>5 || state_!=State::Active || !status_.dev5Power || !status_.buttonsReady ||
+    if(stopAllRequested_ || command>5 || command%3==2 || state_!=State::Active || !status_.dev5Power || !status_.buttonsReady ||
        status_.buttonsBusy || buttonPending()) return false;
     queuedButton_=int(command); queuedButtonAt_=millis(); return true;
 }
