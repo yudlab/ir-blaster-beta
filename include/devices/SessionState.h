@@ -2,19 +2,17 @@
 #include <stdint.h>
 #include "devices/BtsWire.h"
 
-// Estimated Dev5 state, using the receiver's existing six-button semantics.
+// Estimated Dev5 state, using the receiver's existing four-button semantics (legacy command IDs retained).
 namespace SessionState {
 struct Unit {
     uint8_t power=1, mode=1, level=0;
     bool valid() const { return power<=1 && mode>=1 && mode<=8 && level<=19 && (power || (mode==1 && level==0)); }
     bool operator==(const Unit& b) const { return power==b.power && mode==b.mode && level==b.level; }
     bool press(unsigned action) {
-        if(action>2 || (!power && action!=1) || (power && action==1 && level==19)) return false;
+        if(action>1 || (!power && action!=1) || (power && action==1 && level==19)) return false;
         if(!power) { power=1; mode=1; level=0; }
         else if(action==0) { mode=mode==8?1:mode+1; level=0; }
         else if(action==1) ++level;
-        else if(level) --level;
-        else { power=0; mode=1; }
         return true;
     }
 };
