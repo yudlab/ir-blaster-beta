@@ -8,7 +8,7 @@ constexpr char DIR[]="/BTS7960";
 constexpr uint32_t SEED=2166136261UL;
 constexpr uint32_t HEADER=20, SESSION_HEADER=28, RUN=5, MAX_RUNS=100000;
 constexpr uint8_t BUTTON_BASE=101;
-constexpr uint32_t ButtonReplayLagMs=350, ButtonConfirmMs=1200;
+constexpr uint32_t ButtonReplayLagMs=350, ButtonConfirmMs=1800;
 void put32(uint8_t* b,uint32_t v) {
     for(int i=0;i<4;++i) b[i]=uint8_t(v>>(i*8));
 }
