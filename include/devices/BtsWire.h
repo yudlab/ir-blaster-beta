@@ -14,6 +14,8 @@ struct Status {
     // Optional extension. Legacy replies have no advertised sense capability.
     bool extended=false;
     unsigned boostLimit=0, compensation=5000;
+    bool dev5=false;
+    unsigned buttonsReady=0, buttonsBusy=0, buttonResult=0, mode1=1, level1=0, mode2=1, level2=0;
 };
 struct Reader {
     const uint8_t* p;
@@ -44,6 +46,7 @@ inline bool parseCommand(const uint8_t* p,size_t n,Command& c) {
     return (c.action=='S' && c.value==0) ||
         (c.nonce && ((c.action=='Q' && c.value==0) ||
          (c.action=='A' && c.value<=1) || (c.action=='D' && c.value<=100) ||
+         (c.action=='B' && c.value<=5) ||
          (c.action=='C' && c.value/100>=10 && c.value/100<=80 && c.value%100<=20)));
 }
 inline bool parseStatus(const uint8_t* p,size_t n,Status& s) {
@@ -51,12 +54,20 @@ inline bool parseStatus(const uint8_t* p,size_t n,Status& s) {
     if(!r.prefix() || !r.number(s.nonce) || !s.nonce) return false;
     for(auto& x:v) if(!r.space() || !r.number(x) || x>100) return false;
     s.extended=false; s.boostLimit=0; s.compensation=5000;
+    s.dev5=false; s.buttonsReady=s.buttonsBusy=s.buttonResult=0; s.mode1=s.mode2=1; s.level1=s.level2=0;
     if(r.pos!=n) {
         uint32_t limit=0, comp=0;
         if(!r.space() || !r.number(limit) || limit>20 ||
            !r.space() || !r.number(comp) || comp/100<10 || comp/100>80 ||
-           comp%100>limit || r.pos!=n) return false;
+           comp%100>limit) return false;
         s.extended=true; s.boostLimit=unsigned(limit); s.compensation=unsigned(comp);
+        if(r.pos!=n) {
+            uint32_t d[7]={};
+            for(auto& x:d) if(!r.space() || !r.number(x)) return false;
+            if(r.pos!=n || d[0]>1 || d[1]>1 || d[2]>2 || d[3]<1 || d[3]>8 || d[4]>19 || d[5]<1 || d[5]>8 || d[6]>19 || (!d[0] && d[1])) return false;
+            s.dev5=true; s.buttonsReady=d[0]; s.buttonsBusy=d[1]; s.buttonResult=d[2];
+            s.mode1=d[3]; s.level1=d[4]; s.mode2=d[5]; s.level2=d[6];
+        }
     }
     s.ready=v[0]; s.armed=v[1]; s.interlock=v[2]; s.reverse=v[3];
     s.target=v[4]; s.actual=v[5]; s.cap=v[6];
@@ -68,7 +79,11 @@ inline void formatCommand(char (&out)[96],const Command& c) {
     snprintf(out,sizeof(out),"BTS1 %lu %c %u",(unsigned long)c.nonce,c.action,c.value);
 }
 inline void formatStatus(char (&out)[96],const Status& s) {
-    if(s.extended)
+    if(s.extended && s.dev5)
+        snprintf(out,sizeof(out),"BTS1 %lu %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u",
+            (unsigned long)s.nonce,s.ready,s.armed,s.interlock,s.reverse,s.target,s.actual,s.cap,s.boostLimit,s.compensation,
+            s.buttonsReady,s.buttonsBusy,s.buttonResult,s.mode1,s.level1,s.mode2,s.level2);
+    else if(s.extended)
         snprintf(out,sizeof(out),"BTS1 %lu %u %u %u %u %u %u %u %u %u",
             (unsigned long)s.nonce,s.ready,s.armed,s.interlock,s.reverse,s.target,s.actual,s.cap,s.boostLimit,s.compensation);
     else

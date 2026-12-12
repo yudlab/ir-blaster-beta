@@ -10,7 +10,7 @@ bool Bts7960Device::begin() {
     return true;
 }
 void Bts7960Device::fault(const char* reason) {
-    state_=State::Fault; message_=reason; closePending_=true; pending_=false;
+    state_=State::Fault; message_=reason; closePending_=true; pending_=false; queuedButton_=-1;
     Serial0.printf("[BTS] %s\n",reason);
 }
 void Bts7960Device::event(DeviceTransport::Event e,const uint8_t* p,size_t n) {
@@ -43,6 +43,8 @@ void Bts7960Device::event(DeviceTransport::Event e,const uint8_t* p,size_t n) {
             message_="Boost unavailable - disabled";
             Serial0.println("[BTS] Receiver reports boost disabled");
         }
+    } else if(action=='B') {
+        if(!next.dev5 || next.armed!=(state_==State::Active) || !next.buttonResult) { fault("Invalid auxiliary ACK"); return; }
     } else if(state_==State::Starting && action=='A') {
         if(!next.armed) { fault("Control refused - reconnect"); return; }
         state_=State::Active; lastPot_=-1; message_="Control ready";
@@ -58,7 +60,13 @@ bool Bts7960Device::send(char action,unsigned value) {
     if(!transport_.send(text)) { fault("Command send failed"); return false; }
     return true;
 }
+bool Bts7960Device::queueButton(unsigned command) {
+    if(command>5 || state_!=State::Active || !status_.dev5 || !status_.buttonsReady ||
+       status_.buttonsBusy || buttonPending()) return false;
+    queuedButton_=int(command); return true;
+}
 void Bts7960Device::stop(const char* reason) {
+    queuedButton_=-1;
     if(linkUp_) transport_.send("BTS1 0 S 0");
     transport_.stop(); state_=State::Off; pending_=closePending_=zeroPending_=linkUp_=false;
     status_={}; lastAction_=0; lastPot_=-1; appliedComp_=UINT32_MAX; message_=reason;
@@ -101,5 +109,9 @@ void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minim
         if(send('D',MotorScale::boundedDuty(MotorScale::duty(unsigned(pot),minimum,status_.cap,legacy),maximum,status_.cap,appliedComp_%100))) {
             lastPot_=pot; lastDutyAt_=now; if(pot==0) zeroPending_=false;
         }
+    } else if(queuedButton_>=0) {
+        const unsigned command=unsigned(queuedButton_); queuedButton_=-1;
+        // Duty changes/keepalive have priority. Auxiliary presses cannot renew the motor lease.
+        if(status_.dev5 && status_.buttonsReady && !status_.buttonsBusy) send('B',command);
     }
 }

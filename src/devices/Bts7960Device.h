@@ -8,6 +8,8 @@ public:
     explicit Bts7960Device(DeviceTransport& transport):transport_(transport){}
     bool begin();
     void update(bool inputValid,bool allowStart,int pot,uint8_t minimum,bool legacy,unsigned compensation,unsigned maximum=100);
+    bool queueButton(unsigned command);
+    bool buttonPending() const { return queuedButton_>=0 || (pending_ && lastAction_=='B'); }
     int lastSentPot() const { return lastPot_; }
     bool zeroConfirmed() const { return state_==State::Active && lastPot_==0 &&
         status_.armed && !status_.target && !status_.actual; }
@@ -28,7 +30,7 @@ private:
     bool pending_=false, closePending_=false, zeroPending_=false, linkUp_=false;
     char lastAction_=0;
     uint32_t sentAt_=0,lastAck_=0,connectedAt_=0,readyAt_=0,lastDutyAt_=0;
-    int lastPot_=-1;
+    int lastPot_=-1, queuedButton_=-1;
     unsigned appliedComp_=UINT32_MAX,sentComp_=0;
     void event(DeviceTransport::Event event,const uint8_t* p,size_t n);
     bool send(char action,unsigned value);

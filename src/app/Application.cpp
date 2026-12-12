@@ -21,6 +21,8 @@ void Application::begin() {
 }
 
 void Application::update() {
+    // Service the motor lease before UI work; never tie it to menu navigation.
+    updateDevices();
     updateTrackballLed();
     updateIr();
     updateTrackball();
@@ -32,5 +34,4 @@ void Application::update() {
     updateBluetooth();
     updateCamera();
     updatePinObserver();
-    updateDevices();
 }

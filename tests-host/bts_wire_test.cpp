@@ -4,7 +4,9 @@
 using namespace BtsWire;
 bool cmd(const char* text) { Command c; return parseCommand(reinterpret_cast<const uint8_t*>(text),strlen(text),c); }
 bool status(const char* text) { Status s; return parseStatus(reinterpret_cast<const uint8_t*>(text),strlen(text),s); }
+namespace { void testDev5Extension(); }
 int main() {
+    testDev5Extension();
     assert(cmd("BTS1 4294967295 A 0"));
     assert(cmd("BTS1 123 D 30"));
     assert(cmd("BTS1 123 C 5020"));
@@ -40,4 +42,20 @@ int main() {
     s.extended=true; s.boostLimit=20; s.compensation=5010;
     formatStatus(buf,s); assert(parseStatus(reinterpret_cast<const uint8_t*>(buf),strlen(buf),t));
     assert(t.extended && t.boostLimit==20 && t.compensation==5010);
+}
+
+namespace {
+void testDev5Extension() {
+    BtsWire::Status s{};
+    s.nonce=1; s.ready=1; s.interlock=1; s.cap=100; s.extended=true; s.dev5=true;
+    s.buttonsReady=1; s.mode1=8; s.level1=19; s.mode2=1; s.level2=0;
+    char text[96]; BtsWire::formatStatus(text,s);
+    BtsWire::Status out{};
+    assert(BtsWire::parseStatus(reinterpret_cast<const uint8_t*>(text),strlen(text),out));
+    assert(out.dev5 && out.buttonsReady && out.mode1==8 && out.level1==19 && out.mode2==1 && out.level2==0);
+    BtsWire::Command c{};
+    const char* good="BTS1 1 B 5"; const char* bad="BTS1 1 B 6";
+    assert(BtsWire::parseCommand(reinterpret_cast<const uint8_t*>(good),strlen(good),c));
+    assert(!BtsWire::parseCommand(reinterpret_cast<const uint8_t*>(bad),strlen(bad),c));
+}
 }
