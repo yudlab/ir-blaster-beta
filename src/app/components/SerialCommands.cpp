@@ -16,6 +16,13 @@ void Application::updateSerial() {
                 String cmd = serialLine.substring(4);
                 cmd.trim();
                 cmd.toUpperCase();
+                if (cmd == "STATUS") { _trackball.printLedDiagnostics(); serialLine=""; continue; }
+                if (cmd == "BLUEONLY") {
+                    _ledManualOverride=true; _ledManualAt=millis();
+                    _trackball.setRGBW(0,0,TrackballConfig::LED_ON_BRIGHTNESS,0);
+                    _trackball.updateLedOutput(millis()); _trackball.printLedDiagnostics();
+                    serialLine=""; continue;
+                }
                 if (cmd == "AUTO") {
                     _ledManualOverride=false;
                     _ledAnimationAt=millis()-TrackballConfig::LED_ANIMATION_MS;
@@ -40,7 +47,7 @@ void Application::updateSerial() {
                         const int channel = letter=='R'?0:letter=='G'?1:letter=='B'?2:letter=='W'?3:-1;
                         if (channel>=0 && n==1 && cmd.length()==1) setTrackballLed(channel,true);
                         else if (channel>=0 && n==2 && value<=255) _trackball.setBrightness(channel,value);
-                        else Serial.println("Use LED R 0-255, LED RGBW r g b w, LED TEST, LED OFF or LED AUTO.");
+                        else Serial.println("Use LED R 0-255, LED RGBW r g b w, LED TEST, LED OFF, LED AUTO, LED STATUS or LED BLUEONLY.");
                     }
                 }
             } else if (serialLine.length()) {

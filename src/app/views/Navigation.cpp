@@ -30,7 +30,7 @@ void Application::moveSelection(int direction) {
         case Screen::MOUSE_SENSITIVITY: count = UsbHid::SENSITIVITY_LEVELS; break;
         case Screen::KEYBOARD_MENU: count = 2; break;
         case Screen::KEYBOARD_FILES: count = _keyboardFiles.empty() ? 1 : static_cast<int>(_keyboardFiles.size()); break;
-        case Screen::IR_MENU: count = 4; break;
+        case Screen::IR_MENU: count = 5; break;
         case Screen::IR_MULTI_NEXT: count = 2; break;
         case Screen::IR_REPLAY_LIST: count = irItemCount(); break;
         case Screen::SD_TOOLBOX: count = 6; break;
@@ -84,6 +84,8 @@ void Application::openHomeItem() {
         case 0: _screen = Screen::IR_MENU; _selectedItem = 0; break;
         case 1: _messageTitle = "TRACKBALL"; _messageBody = "UP / DOWN: move selection\nLEFT: roll to back  RIGHT: roll to open\nBOOT/ball: double select, single back, hold home"; _screen = Screen::MESSAGE; break;
         case 2:
+            // SD Explorer can rename/delete folders or remount a changed card.
+            _ir.invalidateBrandIndex();
             if (!_storage.isMounted()) _storage.begin();
             _screen = Screen::SD_TOOLBOX;
             _selectedItem = 0;

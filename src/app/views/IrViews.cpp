@@ -117,10 +117,17 @@ void Application::selectIr() {
             openIrBrowser("/IR/commands",false);
         } else if (_selectedItem==2) {
             if (!_storage.exists("/codes")) {
+                _ir.invalidateBrandIndex();
                 showIrResult("DATABASE NOT FOUND","Copy irdb codes folder to /codes on SD."); return;
             }
             openIrBrowser("/codes",true);
-        } else openIrBrowser("/",false);
+        } else if(_selectedItem==3) openIrBrowser("/",false);
+        else {
+            _ir.invalidateBrandIndex();
+            if(!_storage.exists("/codes")) { showIrResult("DATABASE NOT FOUND","Copy irdb codes folder to /codes on SD."); return; }
+            _irMenuSelection=2;
+            openIrBrowser("/codes",true);
+        }
         return;
     }
     case Screen::IR_REPLAY_LIST: {
@@ -192,7 +199,7 @@ void Application::backIr() {
 void Application::renderIr() {
     switch (_screen) {
     case Screen::IR_MENU:
-        _display.drawList("IR",{"Copy IR","Run saved IR","Universal database","Run IR from SD folder"},
+        _display.drawList("IR",{"Copy IR","Run saved IR","Universal Remote","Run IR from SD folder","Refresh remote index"},
             _selectedItem,_ir.ready()?"IR RX/TX READY":"IR NOT READY"); break;
     case Screen::IR_CAPTURE:
         _display.drawMessage("COPY IR","Point remote at receiver.\nPress one button.\nAutomatically saves to SD.\nBack: cancel."); break;

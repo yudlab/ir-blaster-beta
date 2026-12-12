@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cerrno>
+#include <dirent.h>
+#include <sys/stat.h>
 #include "config.h"
 
 namespace {
@@ -433,76 +435,131 @@ bool IRService::beginDatabaseReplay(const IRDbCommand& command) {
 
 namespace {
 char brandLetter(const String& name) {
-    if (!name.length()) return '#';
+    if(!name.length()) return '#';
     char ch=name[0];
-    if (ch>='a' && ch<='z') ch-=32;
-    return ch>='A'&&ch<='Z'?ch:'#';
+    if(ch>='a' && ch<='z') ch-=32;
+    return ch>='A' && ch<='Z'?ch:'#';
 }
+unsigned letterBit(char ch) { return ch=='#'?26:unsigned(ch-'A'); }
 bool brandLess(const String& a,const String& b) {
     const int cmp=strcasecmp(a.c_str(),b.c_str());
     return cmp<0 || (cmp==0 && a.compareTo(b)<0);
 }
-String entryName(File& e) {
-    String name=e.name();
-    const int slash=name.lastIndexOf('/');
-    if (slash>=0) name.remove(0,slash+1);
-    return name;
-}
-}
-
-void IRService::listBrandLetters(const String& folder,std::vector<String>& items,const std::function<void()>& progress) {
-    items.clear();
-    bool present[27]={};
+// FAT/VFS returns name and type in the directory entry. Unlike
+// File::openNextFile(), this does not open each child as a File.
+bool scanBrands(const String& folder,const std::function<bool(const String&)>& visit,
+                const std::function<void()>& progress) {
+    const String path=String(SDConfig::MOUNT_POINT)+folder;
+    DIR* dir=opendir(path.c_str());
+    if(dir) {
+        bool ok=true;
+        unsigned scanned=0;
+        for(;;) {
+            errno=0;
+            struct dirent* e=readdir(dir);
+            if(!e) { ok=errno==0; break; }
+            if(progress) progress();
+            if((++scanned&31U)==0) yield();
+            if(!e->d_name[0] || e->d_name[0]=='.') continue;
+            bool isDir=e->d_type==DT_DIR;
+            if(e->d_type==DT_UNKNOWN) {
+                struct stat st{};
+                const String child=path+"/"+e->d_name;
+                if(stat(child.c_str(),&st)!=0) { ok=false; break; }
+                isDir=S_ISDIR(st.st_mode);
+            }
+            if(isDir && !visit(String(e->d_name))) break;
+        }
+        closedir(dir);
+        return ok;
+    }
+    // Compatibility fallback for filesystems/builds without POSIX access.
     File root=SD_MMC.open(folder);
-    if (!root || !root.isDirectory()) return;
+    if(!root || !root.isDirectory()) return false;
     unsigned scanned=0;
     for(File e=root.openNextFile();e;e=root.openNextFile()) {
         if(progress) progress();
-        if(e.isDirectory()) {
-            String name=entryName(e);
-            if(name.length() && name[0]!='.') {
-                char ch=brandLetter(name);
-                present[ch=='#'?26:ch-'A']=true;
-            }
-        }
-        e.close();
-        if ((++scanned&15)==0) yield();
+        bool isDir=e.isDirectory();
+        String name=e.name(); e.close();
+        const int slash=name.lastIndexOf('/');
+        if(slash>=0) name.remove(0,slash+1);
+        if(isDir && name.length() && name[0]!='.' && !visit(name)) break;
+        if((++scanned&15U)==0) yield();
     }
-    for(int j=0;j<27;++j) if(present[j]) items.push_back(String(char(j==26?'#':'A'+j)));
+    root.close(); return true;
 }
-
+}
+void IRService::invalidateBrandIndex() {
+    std::vector<String>().swap(_brandIndex);
+    _brandIndexRoot=""; _brandLettersMask=0;
+    _brandIndexValid=_brandIndexComplete=false;
+}
+bool IRService::ensureBrandIndex(const String& folder,const std::function<void()>& progress) {
+    if(_brandIndexValid && _brandIndexRoot==folder) return true;
+    invalidateBrandIndex();
+    const uint32_t started=millis();
+    // Conservative budget includes String object and estimated allocation
+    // overhead; fall back to streaming for unusually large databases.
+    constexpr size_t MaxNames=768, MaxBytes=24*1024;
+    size_t bytes=0;
+    _brandIndexComplete=true;
+    const bool ok=scanBrands(folder,[&](const String& name){
+        _brandLettersMask|=uint32_t(1U)<<letterBit(brandLetter(name));
+        if(_brandIndexComplete) {
+            const size_t cost=name.length()+sizeof(String)+24;
+            if(_brandIndex.size()>=MaxNames || cost>MaxBytes-bytes || ESP.getFreeHeap()<64*1024) {
+                std::vector<String>().swap(_brandIndex);
+                _brandIndexComplete=false;
+            } else { _brandIndex.push_back(name+"/"); bytes+=cost; }
+        }
+        return true;
+    },progress);
+    if(!ok) { invalidateBrandIndex(); return false; }
+    if(_brandIndexComplete) std::sort(_brandIndex.begin(),_brandIndex.end(),brandLess);
+    _brandIndexRoot=folder; _brandIndexValid=true;
+    Serial0.printf("[IRDB] index: %lu ms, %u cached brands, full=%u, heap=%u\n",
+        (unsigned long)(millis()-started),unsigned(_brandIndex.size()),unsigned(_brandIndexComplete),unsigned(ESP.getFreeHeap()));
+    return true;
+}
+void IRService::listBrandLetters(const String& folder,std::vector<String>& items,const std::function<void()>& progress) {
+    items.clear();
+    if(!ensureBrandIndex(folder,progress)) return;
+    for(unsigned j=0;j<27;++j)
+        if(_brandLettersMask&(uint32_t(1U)<<j)) items.push_back(String(char(j==26?'#':'A'+j)));
+}
 void IRService::listBrands(const String& folder,char letter,std::vector<String>& items,
                           size_t offset,size_t limit,bool& more,const std::function<void()>& progress) {
     items.clear(); more=false;
-    if (!limit) return;
-    // Bounded selection: keep at most one page plus lookahead, even if the
-    // directory contains thousands of manufacturers. Rescan for later pages.
+    if(!limit || !ensureBrandIndex(folder,progress)) return;
+    if(_brandIndexComplete) {
+        size_t seen=0;
+        for(const auto& name:_brandIndex) {
+            if(brandLetter(name)!=letter || seen++<offset) continue;
+            if(items.size()==limit) { more=true; break; }
+            items.push_back(name);
+        }
+        return;
+    }
+    // Very large DB: bounded sorted page with lookahead, using fast
+    // directory enumeration rather than opening every child folder.
     String after;
     size_t skip=offset;
-    while (true) {
+    while(true) {
         std::vector<String> page;
         const size_t cap=limit+1;
-        File root=SD_MMC.open(folder);
-        if (!root || !root.isDirectory()) return;
-        unsigned scanned=0;
-        for(File e=root.openNextFile();e;e=root.openNextFile()) {
-            if(progress) progress();
-            bool dir=e.isDirectory();
-            String name=entryName(e); e.close();
-            if(dir && name.length() && name[0]!='.' && brandLetter(name)==letter) {
-                name+="/";
-                if (!after.length() || brandLess(after,name)) {
-                    auto pos=std::lower_bound(page.begin(),page.end(),name,brandLess);
-                    if (page.size()<cap || pos!=page.end()) {
-                        page.insert(pos,name);
-                        if(page.size()>cap) page.pop_back();
-                    }
+        if(!scanBrands(folder,[&](const String& raw){
+            if(brandLetter(raw)!=letter) return true;
+            const String name=raw+"/";
+            if(!after.length() || brandLess(after,name)) {
+                auto pos=std::lower_bound(page.begin(),page.end(),name,brandLess);
+                if(page.size()<cap || pos!=page.end()) {
+                    page.insert(pos,name);
+                    if(page.size()>cap) page.pop_back();
                 }
             }
-            if ((++scanned&15)==0) yield();
-        }
-        root.close();
-        if (skip>=limit) {
+            return true;
+        },progress)) { invalidateBrandIndex(); return; }
+        if(skip>=limit) {
             if(page.size()<=limit) return;
             after=page[limit-1]; skip-=limit; continue;
         }

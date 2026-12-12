@@ -7,7 +7,7 @@ String unitStatus(bool powered,unsigned mode,unsigned level) {
 bool known(const BtsWire::Status& st) { return st.dev5Power && st.buttonsReady; }
 String hint(const Bts7960Device& motor) {
     const auto& st=motor.status();
-    if(motor.state()==Bts7960Device::State::Fault) return "Reconnect via BTS7960";
+    if(motor.state()==Bts7960Device::State::Fault) return "Reconnect via BTS7690";
     if(!st.nonce) return "Connecting to controller...";
     if(!st.dev5) return "Dev5 not advertised by receiver";
     if(!st.dev5Power) return "Receiver needs Dev5 power update";

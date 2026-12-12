@@ -82,7 +82,7 @@ bool Sx1509Trackball::configureLedOutputs() {
         if(!readReg(DATA_B,raw)) return false;
         // IO8-11 are unused on this board; preserve their latch baseline.
         _bankBBase=raw & ~outputs;
-        _lastLedBits=0;
+        _lastLedBits=0; _lastLedWriteAt=millis();
         if(!writeReg(DATA_B,_bankBBase) || !modify(OPEN_DRAIN_B,outputs,0) ||
            !modify(DIR_B,outputs,0)) return false;
         Serial0.println("[SX1509] LEDs: direct active-high GPIO PWM");
@@ -168,7 +168,17 @@ void Sx1509Trackball::updateLedOutput(uint32_t now) {
         const uint32_t on=(uint32_t(_brightness[ch])*TrackballConfig::LED_FRAME_MS+127)/255;
         if(phase<on) bits|=bankBit(ledPins[ch]);
     }
-    if(bits==_lastLedBits) return;
+    // Reassert the complete LED bank, clearing stale red/green bits.
+    if(bits==_lastLedBits && now-_lastLedWriteAt<250) return;
     if(!writeReg(DATA_B,_bankBBase|bits)) { offline(); return; }
-    _lastLedBits=bits;
+    _lastLedBits=bits; _lastLedWriteAt=now;
+}
+
+void Sx1509Trackball::printLedDiagnostics() {
+    uint8_t data=0, dir=0, drain=0, enable=0;
+    const bool ok=_ready && readReg(DATA_B,data) && readReg(DIR_B,dir) &&
+        readReg(OPEN_DRAIN_B,drain) && readReg(LED_ENABLE_B,enable);
+    Serial0.printf("[LED] ready=%u readback=%u RGBW=%u,%u,%u,%u expectedIO=0x%02X DATA_B=0x%02X DIR_B=0x%02X OD_B=0x%02X LED_EN_B=0x%02X\n",
+        unsigned(_ready),unsigned(ok),unsigned(_brightness[0]),unsigned(_brightness[1]),unsigned(_brightness[2]),unsigned(_brightness[3]),
+        unsigned(_lastLedBits),unsigned(data),unsigned(dir),unsigned(drain),unsigned(enable));
 }

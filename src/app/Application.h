@@ -209,9 +209,6 @@ private:
     bool sampleTrackball(uint8_t& levels, uint32_t now);
     uint8_t _trackballPrevious = 0x0F;
     uint32_t _lastTrackballPoll = 0;
-    bool _trackballError = false;
-    bool _temporaryTrackballError = false;
-    uint32_t _trackballErrorUntil = 0;
     void signalTrackballError();
     uint8_t _blueBlinkRemaining = 0;
     bool _blueLedOn = false;

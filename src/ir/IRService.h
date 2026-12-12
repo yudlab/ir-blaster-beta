@@ -34,6 +34,7 @@ public:
                    size_t offset, size_t limit, bool& more, const std::function<void()>& progress={});
     void listBrands(const String& folder, char letter, std::vector<String>& items,
                     size_t offset, size_t limit, bool& more, const std::function<void()>& progress={});
+    void invalidateBrandIndex();
     void listBrandLetters(const String& folder, std::vector<String>& items, const std::function<void()>& progress={});
     const String& replayError() const { return _replayError; }
     bool replayFinished() const { return _replayFinished; }
@@ -67,6 +68,12 @@ private:
     unsigned _replayedCount = 0;
     uint32_t _nextReplayAt = 0;
 
+    // Bounded cache: never retain an entire database or CSV tree in RAM.
+    String _brandIndexRoot;
+    std::vector<String> _brandIndex;
+    uint32_t _brandLettersMask=0;
+    bool _brandIndexValid=false, _brandIndexComplete=false;
+    bool ensureBrandIndex(const String& folder,const std::function<void()>& progress);
     bool ensureStorage();
     String nextRecordingName(bool multiple);
     bool saveCapture(const esp32irpk::IRReceiveResult<>& result, const String& path);

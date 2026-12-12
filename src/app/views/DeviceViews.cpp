@@ -283,7 +283,7 @@ String Application::controllerStatus() const {
     if(_motorDevice.state()==State::Fault) return " [Fault]";
     return "";
 }
-String Application::controllerMotorLabel() const { return String("BTS7960[WiFi]")+controllerStatus(); }
+String Application::controllerMotorLabel() const { return String("BTS7690")+controllerStatus(); }
 void Application::updateControllerMenu() {
     // Redraw only when status changes, never poll or reconnect from a view.
     if(isControllerMenu() && _controllerLastView!=controllerStatus()) renderDevice();
@@ -292,10 +292,10 @@ void Application::renderDevice() {
     if(isControllerMenu()) {
         _controllerLastView=controllerStatus();
         if(_screen==Screen::DEVICES_MENU) {
-            _display.drawList("DEVICES",{_stopAllPending?"Stopping all tasks...":"Stop all tasks",String("BTS7690[WiFi]")+_controllerLastView},_selectedItem,
+            _display.drawList("DEVICES",{_stopAllPending?"Stopping all tasks...":"Stop all tasks",String("ESP-CLIENT-SFFHY")+_controllerLastView},_selectedItem,
                 _stopAllNote.length()?_stopAllNote:String("Back to Home stops motor"));
         } else {
-            _display.drawList("BTS7690[WiFi]",{controllerMotorLabel(),"Dev5+4444"},_selectedItem,"Shared Wi-Fi controller");
+            _display.drawList("ESP-CLIENT-SFFHY",{controllerMotorLabel(),"Dev5+4444"},_selectedItem,"Shared Wi-Fi controller");
         }
         return;
     }
@@ -341,7 +341,7 @@ void Application::renderDevice() {
         std::vector<String> items={"Start motor","Stop motor",_motorProfile.mode()==Mode::Recording?"Stop & save recording":"Record PWM + Dev5",
             "Replay recordings",String("Minimum speed: ")+String(_motorMinimum)+"%",String("Maximum speed: ")+String(_motorMaximum)+"%",_motorCompEnabled?"Load compensation: ON":"Load compensation: OFF"};
         if(_motorDevice.state()==State::Fault || _motorDevice.state()==State::Off) items.emplace_back("Reconnect");
-        _display.drawList("BTS7960[WiFi]",items,_selectedItem,"");
+        _display.drawList("BTS7690",items,_selectedItem,"");
     }
     _motorLastStatus=""; _motorLastDetail=""; _motorStatusAt=0; drawMotorStatus();
 }

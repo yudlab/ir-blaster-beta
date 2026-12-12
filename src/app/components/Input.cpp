@@ -111,8 +111,6 @@ void Application::updateTrackballLed() {
         _ledManualOverride=false;
         _ledAnimationAt=now-TrackballConfig::LED_ANIMATION_MS;
     }
-    if(_temporaryTrackballError && static_cast<int32_t>(now-_trackballErrorUntil)>=0)
-        _temporaryTrackballError=false;
     if(!_ledManualOverride && now-_ledAnimationAt>=TrackballConfig::LED_ANIMATION_MS) {
         _ledAnimationAt=now;
         uint8_t r=0,g=0,b=0;
@@ -138,7 +136,9 @@ void Application::updateTrackballLed() {
             else if(phase<TrackballConfig::LED_IDLE_ON_MS) b=TrackballConfig::LED_ON_BRIGHTNESS;
             // Errors are reported on screen/serial, never by a standby red pulse.
         }
-        _trackball.setRGBW(r,g,b,0);
+        // Explicitly force all non-blue channels OFF for standby/loading.
+        if(_loadingLedDepth || !hasRunningTask()) _trackball.setRGBW(0,0,b,0);
+        else _trackball.setRGBW(r,g,0,0);
     }
     _trackball.updateLedOutput(now);
 }
@@ -401,9 +401,8 @@ void Application::setTrackballLed(int channel, bool on) {
 }
 
 void Application::setTrackballError(bool active) {
-    _trackballError = active;
+    if(active) Serial0.println("[TRACKBALL] Persistent service error; see diagnostics");
 }
 void Application::signalTrackballError() {
-    _temporaryTrackballError=true;
-    _trackballErrorUntil=millis()+2000;
+    Serial0.println("[TRACKBALL] Operation error; see on-screen status");
 }
