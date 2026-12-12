@@ -7,7 +7,7 @@ public:
     enum class State { Off, Connecting, Ready, Starting, Active, Fault };
     explicit Bts7960Device(DeviceTransport& transport):transport_(transport){}
     bool begin();
-    void update(bool inputValid,bool allowStart,int pot,uint8_t minimum,bool legacy,unsigned compensation);
+    void update(bool inputValid,bool allowStart,int pot,uint8_t minimum,bool legacy,unsigned compensation,unsigned maximum=100);
     int lastSentPot() const { return lastPot_; }
     bool zeroConfirmed() const { return state_==State::Active && lastPot_==0 &&
         status_.armed && !status_.target && !status_.actual; }

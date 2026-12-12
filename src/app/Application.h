@@ -32,7 +32,7 @@ private:
         HOME, MOUSE_MENU, MOUSE_MODE, MOUSE_SENSITIVITY, KEYBOARD_MENU, KEYBOARD_FILES, IR_MENU, IR_CAPTURE, IR_MULTI_NEXT, IR_REPLAY_LIST, IR_REPLAY_WAIT, IR_RESULT,
         SD_TOOLBOX, SD_BROWSER, SD_INFO, SD_RESULT,
         SD_FORMAT_CONFIRM, SD_DELETE_CONFIRM, IMAGE_VIEWER, WIFI_MODE, WIFI_NETWORK, WIFI_SESSION, BLE_MENU, BLE_PROGRESS, BLE_DEVICES, BLE_CONNECTED,
-        BLE_SERVICES, BLE_CHARACTERISTICS, BLE_ACTION, BLE_HEX, BLE_CONFIRM, BLE_MESSAGE, SYSTEM_INFO, MESSAGE, CAMERA_MENU, CAMERA_PHOTO, CAMERA_QR, CAMERA_RESULT, PIN_OBSERVER, SETTINGS, TRACKBALL_SETTINGS, TRACKBALL_VERTICAL, TRACKBALL_HORIZONTAL, DEVICES_MENU, DEVICE_BTS7960, DEVICE_PROFILES, DEVICE_PLAY, DEVICE_SETTINGS, DEVICE_COMP, DEVICE_ONSET, DEVICE_BOOST
+        BLE_SERVICES, BLE_CHARACTERISTICS, BLE_ACTION, BLE_HEX, BLE_CONFIRM, BLE_MESSAGE, SYSTEM_INFO, MESSAGE, CAMERA_MENU, CAMERA_PHOTO, CAMERA_QR, CAMERA_RESULT, PIN_OBSERVER, SETTINGS, TRACKBALL_SETTINGS, TRACKBALL_VERTICAL, TRACKBALL_HORIZONTAL, DEVICES_MENU, DEVICE_BTS7960, DEVICE_PROFILES, DEVICE_PLAY, DEVICE_SETTINGS, DEVICE_COMP, DEVICE_ONSET, DEVICE_BOOST, DEVICE_MAX
     };
 
     TFTDisplay _display;
@@ -82,8 +82,8 @@ private:
     Bts7960Device _motorDevice{_deviceTransport};
     MotorProfile _motorProfile{_storage};
     String _motorNote;
-    uint8_t _motorMinimum=30, _motorOnset=50, _motorBoost=0;
-    bool _motorWaitZero=true;
+    uint8_t _motorMinimum=30, _motorMaximum=100, _motorOnset=50, _motorBoost=0;
+    bool _motorRunning=false;
     bool _motorCompPending=false;
     unsigned _motorCompDraft=5000;
     unsigned motorComp() const { return _motorCompPending?_motorCompDraft:unsigned(_motorOnset)*100+_motorBoost; }
@@ -91,6 +91,7 @@ private:
     void serviceMotorIdle();
     void loadMotorSettings();
     bool saveMotorMinimum(uint8_t value);
+    bool saveMotorMaximum(uint8_t value);
     std::vector<StorageEntry> _motorFiles;
     size_t _motorFileOffset=0;
     bool _motorFilesMore=false;

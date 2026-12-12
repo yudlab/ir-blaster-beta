@@ -1,6 +1,17 @@
 #include "devices/MotorScale.h"
 #include <cassert>
 int main() {
+    using MotorScale::manualLevel;
+    using MotorScale::boundedDuty;
+    assert(manualLevel(false,100,30,80)==0);
+    assert(manualLevel(true,0,30,80)==30);
+    assert(manualLevel(true,50,30,80)==55);
+    assert(manualLevel(true,100,30,80)==80);
+    assert(manualLevel(true,100,30,100)==100);
+    assert(boundedDuty(100,80,100,0)==80);
+    assert(boundedDuty(100,80,100,20)==60);
+    assert(boundedDuty(100,100,100,20)==100);
+    assert(boundedDuty(0,80,100,20)==0);
     using MotorScale::level;
     using MotorScale::duty;
     using MotorScale::fullScale;

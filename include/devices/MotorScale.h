@@ -1,5 +1,19 @@
 #pragma once
 namespace MotorScale {
+// Manual mode: OFF is a separate state, zero knob means minimum when running.
+constexpr unsigned manualLevel(bool running,unsigned pot,unsigned minimum,unsigned maximum) {
+    maximum=maximum>100?100:maximum;
+    minimum=minimum>maximum?maximum:minimum;
+    pot=pot>100?100:pot;
+    return running?minimum+((maximum-minimum)*pot+50)/100:0;
+}
+// Reserve compensation headroom when the requested ceiling is below the
+// receiver's hard cap, including during replay. Never exceed the ceiling.
+constexpr unsigned boundedDuty(unsigned requested,unsigned ceiling,unsigned receiverCap,unsigned boost) {
+    const unsigned cap=ceiling<receiverCap?ceiling:receiverCap;
+    const unsigned base=cap<receiverCap?(cap>boost?cap-boost:0):cap;
+    return requested<base?requested:base;
+}
 // Zero is OFF, not the additive minimum. Positive pot positions add the
 // configured offset. Logical units may exceed 100; electrical PWM cannot.
 constexpr unsigned level(unsigned pot,unsigned minimum,bool legacy=false) {

@@ -32,7 +32,7 @@ void Bts7960Device::event(DeviceTransport::Event e,const uint8_t* p,size_t n) {
     if(!next.ready || next.reverse || !next.interlock) { fault("Motor/interlock fault - reconnect"); return; }
     if(state_==State::Connecting) {
         if(next.armed) { fault("Unexpected active motor"); return; }
-        state_=State::Ready; readyAt_=lastAck_; message_="Connected - set knob to 0%";
+        state_=State::Ready; readyAt_=lastAck_; message_="Connected - stopped";
     } else if(action=='C') {
         if(next.target || next.actual || next.armed!=(state_==State::Active)) { fault("Compensation ACK invalid"); return; }
         if(!next.extended) { fault("Missing compensation status"); return; }
@@ -45,7 +45,7 @@ void Bts7960Device::event(DeviceTransport::Event e,const uint8_t* p,size_t n) {
         }
     } else if(state_==State::Starting && action=='A') {
         if(!next.armed) { fault("Control refused - reconnect"); return; }
-        state_=State::Active; lastPot_=-1; message_="Live control - 0% stops";
+        state_=State::Active; lastPot_=-1; message_="Control ready";
     } else if(state_==State::Active) {
         if(!next.armed || action!='D') { fault("Remote control lost - reconnect"); return; }
     } else if(next.armed || action!='Q') fault("Unexpected motor state");
@@ -63,7 +63,7 @@ void Bts7960Device::stop(const char* reason) {
     transport_.stop(); state_=State::Off; pending_=closePending_=zeroPending_=linkUp_=false;
     status_={}; lastAction_=0; lastPot_=-1; appliedComp_=UINT32_MAX; message_=reason;
 }
-void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minimum,bool legacy,unsigned comp) {
+void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minimum,bool legacy,unsigned comp,unsigned maximum) {
     if(state_==State::Off || (state_==State::Fault && !closePending_)) return;
     if((state_==State::Starting || state_==State::Active) &&
         (!inputValid || pot<0 || pot>100)) fault("Pot input unavailable - reconnect");
@@ -98,7 +98,7 @@ void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minim
     if(zeroPending_) pot=0;
     if(lastPot_<0 || (pot!=lastPot_ && (pot==0 || now-lastDutyAt_>=BtsConfig::ChangeMs)) ||
        now-lastAck_>=BtsConfig::CommandMs) {
-        if(send('D',MotorScale::duty(unsigned(pot),minimum,status_.cap,legacy))) {
+        if(send('D',MotorScale::boundedDuty(MotorScale::duty(unsigned(pot),minimum,status_.cap,legacy),maximum,status_.cap,appliedComp_%100))) {
             lastPot_=pot; lastDutyAt_=now; if(pot==0) zeroPending_=false;
         }
     }
