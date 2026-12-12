@@ -11,6 +11,7 @@ using Mode=MotorProfile::Mode;
 // coupling its lifetime to the visible page or another device's state.
 void Application::updateDevices() {
     updateMotorDevice();
+    updateControllerMenu();
     if(_screen==Screen::DEVICE_DEV5 || _screen==Screen::DEVICE_DEV5_SUB) updateDev5View();
 }
 
