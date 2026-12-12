@@ -12,22 +12,22 @@ using Mode=MotorProfile::Mode;
 bool Application::isDeviceScreen() const { return _screen>=Screen::DEVICES_MENU && _screen<=Screen::DEVICE_MAX; }
 bool Application::motorInputsValid() const { return _pot.valid(); }
 void Application::stopDevices() {
-    _motorDevice.stop(); _motorProfile.cancel(); _motorSavePending=false; _motorCompPending=false; _motorRunning=false; _motorNote="";
+    _motorDevice.stop(); _motorProfile.cancel(); _motorSavePending=false; _motorCompEnabled=false; _motorRunning=false; _motorNote="";
 }
 int Application::deviceItemCount() const {
     if(_screen==Screen::DEVICE_BTS7960) return _motorDevice.state()==State::Fault || _motorDevice.state()==State::Off?8:7;
     if(_screen==Screen::DEVICE_SETTINGS) return _motorMaximum/BtsConfig::MinimumStep+1;
     if(_screen==Screen::DEVICE_MAX) return (100-_motorMinimum)/BtsConfig::MinimumStep+1;
-    if(_screen==Screen::DEVICE_COMP) return 2;
+    if(_screen==Screen::DEVICE_COMP) return 3;
     if(_screen==Screen::DEVICE_ONSET) return 15;
-    if(_screen==Screen::DEVICE_BOOST) return int(_motorDevice.status().boostLimit)+1;
+    if(_screen==Screen::DEVICE_BOOST) return 21;
     if(_screen==Screen::DEVICE_PLAY) return 2;
     if(_screen==Screen::DEVICE_PROFILES) return int(_motorFiles.size())+(_motorFileOffset?1:0)+(_motorFilesMore?1:0)+1;
     return 1;
 }
 void Application::loadMotorSettings() {
     Preferences prefs;
-    _motorMinimum=BtsConfig::DefaultMinimum; _motorMaximum=100; _motorOnset=50; _motorBoost=0;
+    _motorMinimum=BtsConfig::DefaultMinimum; _motorMaximum=100; _motorOnset=50; _motorBoost=0; _motorCompEnabled=false;
     if(prefs.begin("bts7960",true)) {
         const uint8_t value=prefs.getUChar("minimum",BtsConfig::DefaultMinimum);
         if(value<=100 && value%BtsConfig::MinimumStep==0) _motorMinimum=value;
@@ -58,6 +58,9 @@ bool Application::saveMotorComp(uint8_t onset,uint8_t boost) {
     const uint16_t packed=uint16_t(onset)*100+boost;
     const bool ok=prefs.getUShort("comp",65535)==packed || prefs.putUShort("comp",packed)==2;
     prefs.end(); if(ok) { _motorOnset=onset; _motorBoost=boost; } return ok;
+}
+unsigned Application::motorComp() const {
+    return MotorScale::compensationCommand(_motorCompEnabled,_motorOnset,_motorBoost,_motorDevice.status().boostLimit);
 }
 void Application::serviceMotorIdle() {
     _pot.update(millis());
@@ -91,7 +94,6 @@ void Application::completeMotorRecording() {
     render();
 }
 void Application::selectDevice() {
-    if(_motorCompPending) return;
     if(_screen==Screen::DEVICES_MENU) {
         _wifi.stop(); stopDevices(); loadMotorSettings(); _motorDevice.begin();
         _screen=Screen::DEVICE_BTS7960; _selectedItem=0; render(); return;
@@ -109,25 +111,36 @@ void Application::selectDevice() {
         returnMotorPage("Maximum saved"); return;
     }
     if(_screen==Screen::DEVICE_COMP) {
-        _screen=_selectedItem==0?Screen::DEVICE_ONSET:Screen::DEVICE_BOOST;
-        _selectedItem=_screen==Screen::DEVICE_ONSET?(_motorOnset-10)/5:
-            min(int(_motorBoost),int(_motorDevice.status().boostLimit)); render(); return;
+        if(_selectedItem==0) {
+            if(_motorCompEnabled) {
+                _motorCompEnabled=false;
+                _motorNote="Compensation OFF";
+            } else {
+                const auto& st=_motorDevice.status();
+                if(!_motorDevice.zeroConfirmed() || !st.extended || !_motorBoost || _motorBoost>st.boostLimit)
+                    _motorNote="OFF - calibration/valid boost required";
+                else {
+                    _motorCompEnabled=true;
+                    _motorNote="Applying compensation";
+                }
+            }
+            serviceMotorIdle(); render(); return;
+        }
+        // Changes are stored locally, not sent to the motor until explicitly enabled.
+        _motorCompEnabled=false;
+        _screen=_selectedItem==1?Screen::DEVICE_ONSET:Screen::DEVICE_BOOST;
+        _selectedItem=_screen==Screen::DEVICE_ONSET?(_motorOnset-10)/5:_motorBoost;
+        render(); return;
     }
     if(_screen==Screen::DEVICE_ONSET || _screen==Screen::DEVICE_BOOST) {
         const bool onset=_screen==Screen::DEVICE_ONSET;
         const unsigned requestedOnset=onset?10+5*_selectedItem:_motorOnset;
         const unsigned requestedBoost=onset?_motorBoost:_selectedItem;
-        const auto& status=_motorDevice.status();
-        _screen=Screen::DEVICE_COMP; _selectedItem=onset?0:1;
-        if(!status.nonce || !status.extended) {
-            _motorNote="Connect updated receiver first";
-        } else if(requestedBoost>status.boostLimit) {
-            _motorNote="A0 calibration / boost limit";
-        } else {
-            _motorCompDraft=requestedOnset*100+requestedBoost;
-            _motorCompPending=true;
-            _motorNote="Applying; awaiting receiver ACK";
-        }
+        _screen=Screen::DEVICE_COMP; _selectedItem=onset?1:2;
+        _motorCompEnabled=false;
+        const bool ok=saveMotorComp(requestedOnset,requestedBoost);
+        _motorNote=ok?"Saved locally; compensation OFF":"Flash save failed; compensation OFF";
+        if(!ok) signalTrackballError();
         render(); return;
     }
     if(_screen==Screen::DEVICE_PROFILES) {
@@ -152,7 +165,7 @@ void Application::selectDevice() {
     if(_screen==Screen::DEVICE_PLAY) {
         _motorNote="";
         if(_selectedItem==0 && _motorProfile.mode()==Mode::Prepared) {
-            if(!_motorDevice.zeroConfirmed()) _motorNote="Wait for connected zero PWM";
+            if(!_motorDevice.zeroConfirmed() || !_motorDevice.compensationConfirmed(motorComp())) _motorNote="Wait for connected zero PWM";
             else if(_motorDevice.status().cap!=_motorProfile.cap()) _motorNote="Profile cap differs";
             else if(!motorInputsValid() || _pot.percentage()!=0) _motorNote="Set knob to 0, then Play";
             else _motorProfile.startPlayback(millis());
@@ -163,7 +176,7 @@ void Application::selectDevice() {
     _motorNote="";
     if(_selectedItem==0) {
         if(_motorRunning) _motorNote="Already running";
-        else if(!_motorDevice.zeroConfirmed() || !motorInputsValid() || _pot.percentage()!=0)
+        else if(!_motorDevice.zeroConfirmed() || !_motorDevice.compensationConfirmed(motorComp()) || !motorInputsValid() || _pot.percentage()!=0)
             _motorNote="Wait for ready; set knob to 0";
         else {
             _motorRunning=true; _selectedItem=1; _motorNote="Motor started";
@@ -190,15 +203,14 @@ void Application::selectDevice() {
             render(); return;
         }
     } else if(_selectedItem==7 && (_motorDevice.state()==State::Fault || _motorDevice.state()==State::Off)) {
-        _motorRunning=false; _motorDevice.begin(); _selectedItem=0;
+        _motorRunning=false; _motorCompEnabled=false; _motorDevice.begin(); _selectedItem=0;
     }
     render();
 }
 void Application::backDevice() {
-    if(_motorCompPending) return;
     if(_screen==Screen::DEVICES_MENU) { returnHome(); return; }
     if(_screen==Screen::DEVICE_ONSET || _screen==Screen::DEVICE_BOOST) {
-        _selectedItem=_screen==Screen::DEVICE_ONSET?0:1; _screen=Screen::DEVICE_COMP; render(); return;
+        _selectedItem=_screen==Screen::DEVICE_ONSET?1:2; _screen=Screen::DEVICE_COMP; render(); return;
     }
     if(_screen!=Screen::DEVICE_BTS7960) { returnMotorPage("Stopped - Start motor to run"); return; }
     stopDevices(); _screen=Screen::DEVICES_MENU; _selectedItem=0; render();
@@ -227,26 +239,16 @@ void Application::updateDevices() {
         playing?_motorProfile.minimum():0,playing && _motorProfile.legacy(),motorComp(),_motorMaximum);
     now=millis(); const auto state=_motorDevice.state();
     const auto& status=_motorDevice.status();
-    if(_motorCompPending && state==State::Fault) {
-        _motorCompPending=false; // keep last acknowledged settings in flash
-    } else if(_motorCompPending && status.extended && status.compensation==_motorCompDraft &&
-              !status.target && !status.actual) {
-        const unsigned draft=_motorCompDraft;
-        _motorCompPending=false;
-        const bool ok=saveMotorComp(draft/100,draft%100);
-        _motorNote=ok?"Applied and saved":"Flash save failed; restoring";
-        render(); return;
-    } else if(_motorCompPending && status.extended && _motorCompDraft%100>status.boostLimit) {
-        _motorCompPending=false; _motorNote="Boost unavailable; not saved";
-        render(); return;
+    if(_motorCompEnabled && (state==State::Fault || state==State::Off ||
+       (status.nonce && motorComp()==5000))) {
+        _motorCompEnabled=false;
+        _motorRunning=false;
+        _motorNote="Compensation disabled";
     }
-    // Recover old saved nonzero boost from the previous firmware's rejection
-    // loop. Do not send it to a receiver which cannot apply it.
-    if(!_motorCompPending && status.nonce && _motorBoost>status.boostLimit) {
-        const bool ok=saveMotorComp(_motorOnset,0);
-        _motorBoost=0; // even if NVS fails, keep this session safe
-        _motorNote=ok?"Boost reset: calibrate A0":"Boost off; flash save failed";
-        render(); return;
+    if(_motorNote=="Stop requested" && _motorDevice.zeroConfirmed()) _motorNote="Motor stopped";
+    if(_screen==Screen::DEVICE_COMP && _motorNote=="Applying compensation" &&
+       _motorDevice.compensationConfirmed(motorComp())) {
+        _motorNote="Compensation ON"; render(); return;
     }
     if(_motorSavePending) {
         if(_motorDevice.zeroConfirmed() || state==State::Off || state==State::Fault) completeMotorRecording();
@@ -254,7 +256,7 @@ void Application::updateDevices() {
         return;
     }
     if(state==State::Fault && old!=state) {
-        _motorRunning=false; signalTrackballError(); _motorNote=_motorDevice.message();
+        _motorRunning=false; _motorCompEnabled=false; signalTrackballError(); _motorNote=_motorDevice.message();
         if(playing || mode==Mode::Recording) _motorProfile.cancel();
         if(!manual) { _motorProfile.cancel(); _screen=Screen::DEVICE_BTS7960; _selectedItem=0; }
         render(); return;
@@ -289,19 +291,18 @@ void Application::renderDevice() {
     }
     if(_screen==Screen::DEVICE_COMP) {
         const auto& st=_motorDevice.status();
-        String hint=!st.nonce?"Connect receiver first":!st.extended?"Update receiver firmware":
-            !st.boostLimit?"A0 not calibrated; boost OFF":"0 boost = OFF";
-        _display.drawList("LOAD COMPENSATION",{String("Onset: ")+String(_motorOnset)+"% of trip",
+        String hint=!st.boostLimit?"A0 uncalibrated; manual control available":"Settings apply only when enabled";
+        _display.drawList("LOAD COMPENSATION",{_motorCompEnabled?"Enabled: ON - select to OFF":"Enabled: OFF - select to ON",
+            String("Onset: ")+String(_motorOnset)+"% of trip",
             String("Max boost: ")+String(_motorBoost)+" PWM points"},_selectedItem,
             _motorNote.length()?_motorNote:hint); return;
     }
     if(_screen==Screen::DEVICE_ONSET || _screen==Screen::DEVICE_BOOST) {
         const bool onset=_screen==Screen::DEVICE_ONSET; std::vector<String> items;
-        const int limit=int(_motorDevice.status().boostLimit);
-        for(int i=0;i<(onset?15:limit+1);++i) items.push_back(onset?String(10+i*5)+"% of trip":
+        for(int i=0;i<(onset?15:21);++i) items.push_back(onset?String(10+i*5)+"% of trip":
             i==0?String("0 - OFF"):String(i)+" PWM points");
         _display.drawList(onset?"COMPENSATION ONSET":"MAX PWM BOOST",items,_selectedItem,
-            !onset && !limit?"Calibrate A0 on receiver first":"Select to apply and save"); return;
+            "Save locally; compensation stays OFF"); return;
     }
     if(_screen==Screen::DEVICE_PROFILES) {
         std::vector<String> items;
@@ -315,7 +316,7 @@ void Application::renderDevice() {
         _display.drawList("REPLAY RECORDING",{_motorProfile.mode()==Mode::Playing?"Stop replay":"Play once","Cancel"},_selectedItem,"");
     } else {
         std::vector<String> items={"Start motor","Stop motor",_motorProfile.mode()==Mode::Recording?"Stop & save recording":"Start recording",
-            "Replay recordings",String("Minimum speed: ")+String(_motorMinimum)+"%",String("Maximum speed: ")+String(_motorMaximum)+"%","Load compensation"};
+            "Replay recordings",String("Minimum speed: ")+String(_motorMinimum)+"%",String("Maximum speed: ")+String(_motorMaximum)+"%",_motorCompEnabled?"Load compensation: ON":"Load compensation: OFF"};
         if(_motorDevice.state()==State::Fault || _motorDevice.state()==State::Off) items.emplace_back("Reconnect");
         _display.drawList("BTS7960[WiFi]",items,_selectedItem,"");
     }

@@ -1,5 +1,9 @@
 #pragma once
 namespace MotorScale {
+// Settings can be saved while disabled; they must not affect manual control.
+constexpr unsigned compensationCommand(bool enabled,unsigned onset,unsigned boost,unsigned limit) {
+    return enabled && onset>=10 && onset<=80 && boost>0 && boost<=20 && boost<=limit ? onset*100+boost : 5000;
+}
 // Manual mode: OFF is a separate state, zero knob means minimum when running.
 constexpr unsigned manualLevel(bool running,unsigned pot,unsigned minimum,unsigned maximum) {
     maximum=maximum>100?100:maximum;

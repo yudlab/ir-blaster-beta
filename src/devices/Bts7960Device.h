@@ -11,6 +11,9 @@ public:
     int lastSentPot() const { return lastPot_; }
     bool zeroConfirmed() const { return state_==State::Active && lastPot_==0 &&
         status_.armed && !status_.target && !status_.actual; }
+    bool compensationConfirmed(unsigned requested) const {
+        return status_.nonce && appliedComp_==requested && !(pending_ && lastAction_=='C');
+    }
     bool idle() const { return state_==State::Off || state_==State::Fault ||
         state_==State::Ready || zeroConfirmed(); }
     void stop(const char* reason="Disconnected");

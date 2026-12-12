@@ -1,6 +1,12 @@
 #include "devices/MotorScale.h"
 #include <cassert>
 int main() {
+    using MotorScale::compensationCommand;
+    assert(compensationCommand(false,50,20,20)==5000);
+    assert(compensationCommand(true,50,20,0)==5000);
+    assert(compensationCommand(true,50,0,20)==5000);
+    assert(compensationCommand(true,50,10,20)==5010);
+    assert(compensationCommand(true,80,20,10)==5000);
     using MotorScale::manualLevel;
     using MotorScale::boundedDuty;
     assert(manualLevel(false,100,30,80)==0);
