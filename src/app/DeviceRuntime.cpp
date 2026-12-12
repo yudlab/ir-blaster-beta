@@ -10,6 +10,7 @@ using Mode=MotorProfile::Mode;
 // Persistent service dispatcher. Add each future device service here without
 // coupling its lifetime to the visible page or another device's state.
 void Application::updateDevices() {
+    if(_stopAllPending) { updateStopAllTasks(); return; }
     updateMotorDevice();
     updateControllerMenu();
     if(_screen==Screen::DEVICE_DEV5 || _screen==Screen::DEVICE_DEV5_SUB) updateDev5View();

@@ -21,7 +21,7 @@ void Application::stopDevices() {
     _motorDevice.stop(); _motorProfile.cancel(); _motorSavePending=false; _motorCompEnabled=false; _motorRunning=false; _motorNote="";
 }
 int Application::deviceItemCount() const {
-    if(_screen==Screen::DEVICES_MENU) return 1;
+    if(_screen==Screen::DEVICES_MENU) return 2;
     if(_screen==Screen::DEVICE_BTS7690 || _screen==Screen::DEVICE_DEV5) return 2;
     if(_screen==Screen::DEVICE_DEV5_SUB) return 3;
     if(_screen==Screen::DEVICE_BTS7960) return _motorDevice.state()==State::Fault || _motorDevice.state()==State::Off?8:7;
@@ -105,7 +105,10 @@ void Application::completeMotorRecording() {
     if(isMotorScreen() || isControllerMenu()) render();
 }
 void Application::selectDevice() {
+    if(_stopAllPending) return;
     if(_screen==Screen::DEVICES_MENU) {
+        if(_selectedItem==0) { startStopAllTasks(); return; }
+        _stopAllNote="";
         ensureMotorConnection();
         _screen=Screen::DEVICE_BTS7690; _selectedItem=0; render(); return;
     }
@@ -237,8 +240,9 @@ void Application::selectDevice() {
     render();
 }
 void Application::backDevice() {
+    if(_stopAllPending) return;
     if(_screen==Screen::DEVICES_MENU) { returnHome(); return; }
-    if(_screen==Screen::DEVICE_BTS7690) { _screen=Screen::DEVICES_MENU; _selectedItem=0; render(); return; }
+    if(_screen==Screen::DEVICE_BTS7690) { _screen=Screen::DEVICES_MENU; _selectedItem=1; render(); return; }
     if(_screen==Screen::DEVICE_DEV5_SUB) { _screen=Screen::DEVICE_DEV5; _selectedItem=_dev5Unit; render(); return; }
     if(_screen==Screen::DEVICE_DEV5) { _screen=Screen::DEVICE_BTS7690; _selectedItem=1; render(); return; }
     if(_screen==Screen::DEVICE_PLAY && _motorProfile.mode()==Mode::Playing) {
@@ -252,6 +256,7 @@ void Application::backDevice() {
     _screen=Screen::DEVICE_BTS7690; _selectedItem=0; render();
 }
 String Application::controllerStatus() const {
+    if(_stopAllPending) return " [Stopping]";
     if(_motorSavePending) return " [Saving]";
     if(_motorProfile.mode()==Mode::Recording) return " [REC]";
     if(_motorProfile.mode()==Mode::Playing) return " [PLAY]";
@@ -268,7 +273,8 @@ void Application::renderDevice() {
     if(isControllerMenu()) {
         _controllerLastView=controllerStatus();
         if(_screen==Screen::DEVICES_MENU) {
-            _display.drawList("DEVICES",{String("BTS7690[WiFi]")+_controllerLastView},_selectedItem,"Back to Home stops motor");
+            _display.drawList("DEVICES",{_stopAllPending?"Stopping all tasks...":"Stop all tasks",String("BTS7690[WiFi]")+_controllerLastView},_selectedItem,
+                _stopAllNote.length()?_stopAllNote:String("Back to Home stops motor"));
         } else {
             _display.drawList("BTS7690[WiFi]",{controllerMotorLabel(),"Dev5+4444"},_selectedItem,"Shared Wi-Fi controller");
         }

@@ -29,6 +29,15 @@ void Bts7960Device::event(DeviceTransport::Event e,const uint8_t* p,size_t n) {
     const char action=lastAction_;
     pending_=false; status_=next; lastAck_=millis();
     if(next.extended) appliedComp_=next.compensation;
+    // Shutdown must be possible even with an invalid pot/interlock or a disarmed motor.
+    // Drain any older in-flight reply, then send X before any further duty commands.
+    if(stopAllRequested_) {
+        if(action=='X' || stopAllAcked_) {
+            if(next.armed || next.target || next.actual) { fault("Stop all motor ACK invalid"); return; }
+            stopAllAcked_=true; state_=State::Ready;
+        } else if(state_==State::Connecting) state_=State::Ready;
+        return;
+    }
     if(!next.ready || next.reverse || !next.interlock) { fault("Motor/interlock fault - reconnect"); return; }
     if(state_==State::Connecting) {
         if(next.armed) { fault("Unexpected active motor"); return; }
@@ -60,20 +69,23 @@ bool Bts7960Device::send(char action,unsigned value) {
     if(!transport_.send(text)) { fault("Command send failed"); return false; }
     return true;
 }
+void Bts7960Device::requestStopAll() {
+    queuedButton_=-1; stopAllRequested_=true; stopAllAcked_=false;
+}
 bool Bts7960Device::queueButton(unsigned command) {
-    if(command>5 || state_!=State::Active || !status_.dev5Power || !status_.buttonsReady ||
+    if(stopAllRequested_ || command>5 || state_!=State::Active || !status_.dev5Power || !status_.buttonsReady ||
        status_.buttonsBusy || buttonPending()) return false;
     queuedButton_=int(command); queuedButtonAt_=millis(); return true;
 }
 void Bts7960Device::stop(const char* reason) {
-    queuedButton_=-1;
+    queuedButton_=-1; stopAllRequested_=stopAllAcked_=false;
     if(linkUp_) transport_.send("BTS1 0 S 0");
     transport_.stop(); state_=State::Off; pending_=closePending_=zeroPending_=linkUp_=false;
     status_={}; lastAction_=0; lastPot_=-1; appliedComp_=UINT32_MAX; message_=reason;
 }
 void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minimum,bool legacy,unsigned comp,unsigned maximum) {
     if(state_==State::Off || (state_==State::Fault && !closePending_)) return;
-    if((state_==State::Starting || state_==State::Active) &&
+    if(!stopAllRequested_ && (state_==State::Starting || state_==State::Active) &&
         (!inputValid || pot<0 || pot>100)) fault("Pot input unavailable - reconnect");
     if(!allowStart) pot=0;
     if(state_==State::Active && pot==0 && lastPot_!=0) zeroPending_=true;
@@ -89,6 +101,11 @@ void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minim
     // A queued physical button press must not fire much later after duty traffic.
     if(queuedButton_>=0 && now-queuedButtonAt_>=250) queuedButton_=-1;
     if(pending_ || !status_.nonce) return;
+    if(stopAllRequested_) {
+        if(!stopAllAcked_) send('X',0);
+        else if(now-lastAck_>=BtsConfig::CommandMs) send('Q',0);
+        return;
+    }
     // Legacy servers expose no verified current-sense capability. Do not send
     // C to them; their new-session default is uncompensated control.
     if(!status_.extended) appliedComp_=comp=5000;

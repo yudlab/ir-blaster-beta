@@ -45,7 +45,7 @@ inline bool parseCommand(const uint8_t* p,size_t n,Command& c) {
     if(!r.space() || !r.number(value) || r.pos!=n || value>8020) return false;
     c.value=unsigned(value);
     return (c.action=='S' && c.value==0) ||
-        (c.nonce && ((c.action=='Q' && c.value==0) ||
+        (c.nonce && (((c.action=='Q' || c.action=='X') && c.value==0) ||
          (c.action=='A' && c.value<=1) || (c.action=='D' && c.value<=100) ||
          (c.action=='B' && c.value<=5) ||
          (c.action=='C' && c.value/100>=10 && c.value/100<=80 && c.value%100<=20)));

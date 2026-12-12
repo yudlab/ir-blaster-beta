@@ -9,6 +9,8 @@ public:
     bool begin();
     void update(bool inputValid,bool allowStart,int pot,uint8_t minimum,bool legacy,unsigned compensation,unsigned maximum=100);
     bool queueButton(unsigned command);
+    void requestStopAll();
+    bool stopAllAcknowledged() const { return stopAllAcked_; }
     bool buttonPending() const { return queuedButton_>=0 || (pending_ && lastAction_=='B'); }
     int lastSentPot() const { return lastPot_; }
     bool zeroConfirmed() const { return state_==State::Active && lastPot_==0 &&
@@ -28,6 +30,7 @@ private:
     BtsWire::Status status_{};
     String message_;
     bool pending_=false, closePending_=false, zeroPending_=false, linkUp_=false;
+    bool stopAllRequested_=false, stopAllAcked_=false;
     char lastAction_=0;
     uint32_t sentAt_=0,lastAck_=0,connectedAt_=0,readyAt_=0,lastDutyAt_=0;
     int lastPot_=-1, queuedButton_=-1;

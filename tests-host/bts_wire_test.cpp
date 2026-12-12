@@ -9,6 +9,9 @@ int main() {
     testDev5Extension();
     assert(cmd("BTS1 4294967295 A 0"));
     assert(cmd("BTS1 123 D 30"));
+    assert(cmd("BTS1 123 X 0"));
+    assert(!cmd("BTS1 0 X 0"));
+    assert(!cmd("BTS1 123 X 1"));
     assert(cmd("BTS1 123 C 5020"));
     assert(!cmd("BTS1 123 C 5021"));
     assert(!cmd("BTS1 123 D 5020"));

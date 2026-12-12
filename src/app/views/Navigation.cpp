@@ -108,6 +108,7 @@ void Application::openHomeItem() {
 }
 
 void Application::returnHome() {
+    if(_stopAllPending) return; // Keep the stop sequence alive until confirmed or failed.
     _horizontalNav.clearCandidate();
     _verticalNav.reset();
     if (isDeviceScreen()) stopDevices();

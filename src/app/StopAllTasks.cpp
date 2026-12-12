@@ -1,0 +1,57 @@
+#include "app/Application.h"
+
+namespace {
+using State=Bts7960Device::State;
+using Mode=MotorProfile::Mode;
+constexpr uint32_t StopAllTimeoutMs=65000, ShutdownTimeoutMs=20000;
+}
+void Application::startStopAllTasks() {
+    if(_stopAllPending) return;
+    _stopAllPending=true; _stopAllAt=millis(); _stopAllAckAt=0;
+    _motorRunning=false; _motorCompEnabled=false;
+    // Freeze the recording at the moment Stop All is selected, not at the end
+    // of the auxiliary shutdown sequence. Never replay or resume it.
+    if(_motorProfile.mode()==Mode::Recording) {
+        if(!_motorSavePending) _motorSaveAt=_stopAllAt;
+        _motorSavePending=true;
+    } else { _motorProfile.cancel(); _motorSavePending=false; }
+    if(_motorDevice.state()==State::Off || _motorDevice.state()==State::Fault) {
+        _wifi.stop(); _motorDevice.begin();
+    }
+    _motorDevice.requestStopAll();
+    _stopAllNote="Requesting motor / Dev5 stop";
+    _selectedItem=0; render();
+}
+void Application::updateStopAllTasks() {
+    // Do not sample the knob, arm or send normal duty while stopping.
+    _motorDevice.update(true,false,0,0,false,5000,_motorMaximum);
+    const uint32_t now=millis();
+    const auto& s=_motorDevice.status();
+    const bool ack=_motorDevice.stopAllAcknowledged();
+    if(ack && !_stopAllAckAt) _stopAllAckAt=now;
+    const bool finished=ack && s.dev5Power && s.buttonsReady && !s.buttonsBusy && !s.power1 && !s.power2;
+    const bool failed=_motorDevice.state()==State::Fault || _motorDevice.state()==State::Off ||
+        (ack && (!s.dev5Power || !s.buttonsReady)) ||
+        now-_stopAllAt>=StopAllTimeoutMs ||
+        (_stopAllAckAt && now-_stopAllAckAt>=ShutdownTimeoutMs);
+    if(!finished && !failed) {
+        const String note=ack?String("Motor stopped; Dev5 powering off"):String("Requesting motor / Dev5 stop");
+        if(note!=_stopAllNote) { _stopAllNote=note; render(); }
+        return;
+    }
+    const bool simulated=s.simulated;
+    // Explicit disconnect after confirmed shutdown, or fail-safe stop on timeout.
+    _motorDevice.stop("Stop all tasks");
+    const bool saving=_motorSavePending;
+    bool saved=true;
+    if(saving) {
+        saved=_motorProfile.save(_motorSaveAt);
+        _motorNote=saved?String("Saved: ")+_motorProfile.path():_motorProfile.error();
+    } else _motorNote="Stopped";
+    _motorSavePending=false; _stopAllPending=false;
+    _stopAllNote=finished?(simulated?"Stopped (Dev5 SIM)":"Stop sequence complete"):
+        "Stop unconfirmed - check devices";
+    if(saving) _stopAllNote+=saved?"; REC saved":"; REC save failed";
+    if(failed || !saved) signalTrackballError();
+    render();
+}

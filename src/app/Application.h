@@ -110,6 +110,11 @@ private:
     void updateDevices();
     void updateMotorDevice();
     void stopDevices();
+    void startStopAllTasks();
+    void updateStopAllTasks();
+    bool _stopAllPending=false;
+    uint32_t _stopAllAt=0, _stopAllAckAt=0;
+    String _stopAllNote;
     bool isMotorScreen() const;
     void ensureMotorConnection();
     bool isControllerMenu() const;
