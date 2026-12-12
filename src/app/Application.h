@@ -219,6 +219,9 @@ private:
     void beginInput();
     void armInputAfterStartup();
     void updateTrackballLed();
+    bool hasRunningTask() const;
+    bool _ledManualOverride=false;
+    uint32_t _ledManualAt=0, _ledAnimationAt=0;
     void confirmSelection();
     void updateIr();
     void updateTrackball();

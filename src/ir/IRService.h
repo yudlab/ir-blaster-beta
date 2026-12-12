@@ -13,6 +13,7 @@ public:
     bool begin();
     void poll();
     bool ready() const { return _ready; }
+    bool taskActive() const { return _recording || _replaying; }
 
     bool beginRecording(bool multiple);
     bool captureNext();

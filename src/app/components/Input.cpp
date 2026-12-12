@@ -92,26 +92,62 @@ void Application::armInputAfterStartup() {
                    unsigned(_trackballPrevious), _buttonStableState ? "HIGH" : "LOW");
 }
 
+bool Application::hasRunningTask() const {
+    const auto mode=_motorProfile.mode();
+    const auto& st=_motorDevice.status();
+    // Runtime state, not the current menu. A connected, idle controller
+    // does not count as running; neither does an ON Dev5 unit at level 0.
+    return _motorRunning || _motorSavePending || _stopAllPending ||
+        mode==MotorProfile::Mode::Recording || mode==MotorProfile::Mode::Playing ||
+        st.target || st.actual || _motorDevice.buttonPending() ||
+        (st.dev5Power && st.buttonsReady &&
+          (st.buttonsBusy || (st.power1 && st.level1) || (st.power2 && st.level2))) ||
+        _ir.taskActive() || _usb.keyboardActive();
+}
+
 void Application::updateTrackballLed() {
     const uint32_t now=millis();
-    if (_temporaryTrackballError && static_cast<int32_t>(now-_trackballErrorUntil)>=0) {
+    if(_ledManualOverride && now-_ledManualAt>=5000) {
+        _ledManualOverride=false;
+        _ledAnimationAt=now-TrackballConfig::LED_ANIMATION_MS;
+    }
+    if(_temporaryTrackballError && static_cast<int32_t>(now-_trackballErrorUntil)>=0)
         _temporaryTrackballError=false;
-        setTrackballLed(0,_trackballError);
+    if(!_ledManualOverride && now-_ledAnimationAt>=TrackballConfig::LED_ANIMATION_MS) {
+        _ledAnimationAt=now;
+        uint8_t r=0,g=0,b=0;
+        if(hasRunningTask()) {
+            const uint32_t phase=now%TrackballConfig::LED_TASK_PERIOD_MS;
+            const uint32_t fade=TrackballConfig::LED_TASK_FADE_MS;
+            const uint32_t ramp=phase<fade?phase:phase<2*fade?2*fade-phase:0;
+            r=uint8_t(ramp*TrackballConfig::LED_YELLOW_RED/fade);
+            g=uint8_t(ramp*TrackballConfig::LED_YELLOW_GREEN/fade);
+            // Yellow always wins while a task is active.
+            _blueBlinkRemaining=0; _blueLedOn=false;
+        } else {
+            const uint32_t phase=now%TrackballConfig::LED_IDLE_PERIOD_MS;
+            if(_blueBlinkRemaining && static_cast<int32_t>(now-_blueBlinkNextAt)>=0) {
+                _blueLedOn=!_blueLedOn;
+                if(!_blueLedOn) --_blueBlinkRemaining;
+                _blueBlinkNextAt=now+80;
+            }
+            if(_blueBlinkRemaining) b=_blueLedOn?TrackballConfig::LED_ON_BRIGHTNESS:0;
+            else if(phase<TrackballConfig::LED_IDLE_ON_MS) b=TrackballConfig::LED_ON_BRIGHTNESS;
+            // Keep error indication, but don't mask the normal blue heartbeat.
+            if((_trackballError || _temporaryTrackballError) && phase>=1200 && phase<1400) {
+                r=TrackballConfig::LED_ON_BRIGHTNESS; b=0;
+            }
+        }
+        _trackball.setRGBW(r,g,b,0);
     }
-    // Three blue flashes, independent of red error state, no delays.
-    if (_blueBlinkRemaining && static_cast<int32_t>(now-_blueBlinkNextAt)>=0) {
-        _blueLedOn = !_blueLedOn;
-        setTrackballLed(2, _blueLedOn);
-        if (!_blueLedOn) --_blueBlinkRemaining;
-        _blueBlinkNextAt = now + 80;
-    }
+    _trackball.updateLedOutput(now);
 }
 
 void Application::confirmSelection() {
-    _blueBlinkRemaining = 3;
-    _blueLedOn = true;
-    setTrackballLed(2, true);
-    _blueBlinkNextAt = millis() + 80;
+    if(hasRunningTask() || _ledManualOverride) return;
+    _blueBlinkRemaining=3; _blueLedOn=true;
+    _blueBlinkNextAt=millis()+80;
+    _ledAnimationAt=millis()-TrackballConfig::LED_ANIMATION_MS;
 }
 
 void Application::updateTrackball() {
@@ -347,10 +383,8 @@ void Application::setTrackballLed(int channel, bool on) {
 
 void Application::setTrackballError(bool active) {
     _trackballError = active;
-    setTrackballLed(0, active || _temporaryTrackballError);
 }
 void Application::signalTrackballError() {
     _temporaryTrackballError=true;
     _trackballErrorUntil=millis()+2000;
-    setTrackballLed(0,true);
 }

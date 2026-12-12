@@ -29,7 +29,7 @@ Target: GOOUUU ESP32-S3-CAM N16R8. Camera restored; trackball uses one SX1509 at
 | Blue | 14 |
 | White | 15 |
 
-Power SX1509 at 3.3 V logic, common ground, and set address straps for 0x3E. Use the trackball's rated supply and 3.3 V-compatible signals. Verify LED polarity and current limiting; use a suitable driver if LED current exceeds expander ratings. Do not connect the old direct trackball wiring to camera pins. Keep GPIO19/20 for USB. IO5–11 remain unused; the potentiometer switch is no longer used. Direction labels refer to the module silkscreen; existing physical rotation mapping is preserved. BOOT remains available alongside the ball button. LED channels now use the SX1509's linear 8-bit hardware PWM engine.
+Power SX1509 at 3.3 V logic, common ground, and set address straps for 0x3E. Use the trackball's rated supply and 3.3 V-compatible signals. Verify LED polarity and current limiting; use a suitable driver if LED current exceeds expander ratings. Do not connect the old direct trackball wiring to camera pins. Keep GPIO19/20 for USB. IO5–11 remain unused; the potentiometer switch is no longer used. Direction labels refer to the module silkscreen; existing physical rotation mapping is preserved. BOOT remains available alongside the ball button. LED channels default to active-high push-pull GPIO with cooperative PWM; open-drain hardware PWM remains optional.
 
 The SX1509 is sampled in one bank read every 2 ms when the application loop is free. Missing devices are retried every 2 seconds. No GPIO fallback to camera pins. Fast movement can be missed during blocking operations. IR remains native RMT.
 
@@ -37,11 +37,11 @@ The SX1509 is sampled in one bank read every 2 ms when the application loop is f
 
 Camera menu: Take Photo (JPEG preview, select to save in /DCIM) or Scan QR Code (grayscale preview, automatic detection, select to save original decoded bytes in /QR_CODES). Back discards an unsaved QR. Files use unique names even after reboot. QR mode requires working PSRAM; photo mode can attempt a single DRAM buffer if PSRAM is unavailable. Camera is released on exit. The preview displays a shortened printable representation; saved bytes are not truncated or automatically executed.
 
-## RGBW hardware PWM wiring
+## RGBW wiring and PWM modes
 
-SX1509 LED mode is open-drain/current-sinking, not an active-high current source. For this active-high trackball use four inverting high-side switches (e.g. logic-level P-channel MOSFETs rated at VGS=-3.3 V). Each source goes to 3.3 V, gate to its SX1509 IO12-15 and to 3.3 V through a 10k pull-up, drain to the corresponding trackball LED input through appropriate current limiting. Verify the trackball LED supply and resistor requirements before applying power; use an appropriate level-shifting driver for other supply voltages. For common-anode LEDs only, direct sinking with current limiting is an alternative. Do not wire common-cathode LEDs directly expecting active-high PWM.
+Default `TrackballConfig::LED_DIRECT_ACTIVE_HIGH=true` is for direct active-high, 3.3 V-compatible trackball LED inputs with appropriate current limiting. Check source-current ratings and use drivers if required. The cooperative GPIO PWM is best-effort and can flicker during long blocking operations. For external inverting high-side drivers set `LED_DIRECT_ACTIVE_HIGH=false`. SX1509 hardware LED mode is open-drain/current-sinking, not an active-high current source. For this active-high trackball use four inverting high-side switches (e.g. logic-level P-channel MOSFETs rated at VGS=-3.3 V). Each source goes to 3.3 V, gate to its SX1509 IO12-15 and to 3.3 V through a 10k pull-up, drain to the corresponding trackball LED input through appropriate current limiting. Verify the trackball LED supply and resistor requirements before applying power; use an appropriate level-shifting driver for other supply voltages. For common-anode LEDs only, direct sinking with current limiting is an alternative. Do not wire common-cathode LEDs directly expecting active-high PWM.
 
-Serial commands: LED R 128, LED G 64, LED B 255, LED W 0, LED RGBW 32 64 128 0, LED TEST, LED OFF. Brightness 0-255. Existing selection/error LED feedback uses the same PWM interface. Hardware blink/fade registers are available on IO12-15 but continuous PWM is the implemented mode.
+Serial commands: LED R 128, LED G 64, LED B 255, LED W 0, LED RGBW 32 64 128 0, LED TEST, LED OFF. Brightness 0-255. Manual LED commands override the automatic animation for five seconds; LED AUTO returns immediately to automatic status. Hardware PWM mode uses continuous intensity control.
 
 ## Proposed removable expansion card (12 contacts)
 
@@ -85,7 +85,7 @@ Pot direction is inverted by default (`PotConfig::INVERT_PERCENTAGE=true`): the 
 
 ## Trackball indicators
 
-SX1509 primary 0x3E IO12 (red): persistent IR initialization error or two-second operational error indication (IR, SD and camera). IO14 (blue): three nonblocking 80 ms flashes per confirmed selection. White/green not used for automatic indication. The existing open-drain LED driver requires external high-side drivers for the active-high trackball LEDs; wiring is unchanged.
+SX1509 primary 0x3E: idle blue heartbeat (250 ms every 1600 ms) and three quick selection flashes; running motor, recording, replay, shutdown, active Dev5 level/button pulse, IR recording/replay or USB keyboard job uses yellow (red+green, 800 ms fade in, 800 ms fade out, 400 ms dark). Active tasks take priority over selection/error flashes. Idle red error pulse is interleaved with blue rather than masking it. LED timings and yellow colour balance are configurable in include/config.h. No blocking animation delays. Direct GPIO PWM depends on the application loop; external driver mode provides hardware PWM.
 
 ## Full-screen camera and trackball hold
 

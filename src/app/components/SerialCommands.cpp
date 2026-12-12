@@ -16,14 +16,16 @@ void Application::updateSerial() {
                 String cmd = serialLine.substring(4);
                 cmd.trim();
                 cmd.toUpperCase();
+                if (cmd == "AUTO") {
+                    _ledManualOverride=false;
+                    _ledAnimationAt=millis()-TrackballConfig::LED_ANIMATION_MS;
+                    Serial.println("Automatic trackball indicators enabled");
+                    serialLine=""; continue;
+                }
+                _ledManualOverride=true; _ledManualAt=millis();
                 if (cmd == "OFF" || cmd == "TEST") {
                     for (int i = 0; i < 4; ++i) setTrackballLed(i, cmd == "TEST");
-                    if (cmd == "OFF") {
-                        _trackballError = false;
-                        _temporaryTrackballError = false;
-                        _blueBlinkRemaining = 0;
-                        _blueLedOn = false;
-                    }
+                    Serial.println("Manual LED test for 5 seconds; LED AUTO restores immediately");
                 } else {
                     // LED R 128 or LED RGBW 32 64 128 0. Reject malformed values.
                     unsigned r,g,b,w;
@@ -38,7 +40,7 @@ void Application::updateSerial() {
                         const int channel = letter=='R'?0:letter=='G'?1:letter=='B'?2:letter=='W'?3:-1;
                         if (channel>=0 && n==1 && cmd.length()==1) setTrackballLed(channel,true);
                         else if (channel>=0 && n==2 && value<=255) _trackball.setBrightness(channel,value);
-                        else Serial.println("Use LED R 0-255, LED RGBW r g b w, LED TEST or LED OFF.");
+                        else Serial.println("Use LED R 0-255, LED RGBW r g b w, LED TEST, LED OFF or LED AUTO.");
                     }
                 }
             } else if (serialLine.length()) {

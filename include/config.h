@@ -69,12 +69,17 @@ namespace TrackballConfig {
     constexpr int PIN_LED_GREEN = 13;
     constexpr int PIN_LED_BLUE = 14;
     constexpr int PIN_LED_WHITE = 15;
-    // Hardware PWM is open-drain/current sinking. For the active-high
-    // trackball, use one inverting high-side driver per channel.
+    // Direct active-high trackball inputs: push-pull GPIO, cooperative PWM.
+    // Set false ONLY if wired through inverting high-side drivers or sink LEDs.
+    constexpr bool LED_DIRECT_ACTIVE_HIGH = true;
     constexpr uint8_t LED_ON_BRIGHTNESS = 255;
+    constexpr uint8_t LED_YELLOW_RED = 255, LED_YELLOW_GREEN = 255;
     constexpr uint8_t LED_CLOCK_DIVIDER = 1;
+    constexpr uint32_t LED_IDLE_PERIOD_MS = 1600, LED_IDLE_ON_MS = 250;
+    constexpr uint32_t LED_TASK_PERIOD_MS = 2000, LED_TASK_FADE_MS = 800;
+    constexpr uint32_t LED_FRAME_MS = 16;
+    constexpr uint32_t LED_ANIMATION_MS = 25;
     constexpr bool INPUT_ACTIVE_LOW = true;
-    constexpr bool LED_ACTIVE_HIGH = true; // At trackball input, after external high-side driver.
     constexpr uint32_t POLL_MS = 2;
     // Navigation only: deliberate horizontal rolls; USB pointer is unfiltered.
     constexpr uint16_t NAV_HORIZONTAL_EDGES = 3;

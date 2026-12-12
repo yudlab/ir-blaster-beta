@@ -9,6 +9,7 @@ public:
     void setBrightness(int channel, uint8_t brightness);
     void setRGBW(uint8_t red, uint8_t green, uint8_t blue, uint8_t white);
     void allOff();
+    void updateLedOutput(uint32_t now);
     bool inputsReady() const { return _ready && _sampleValid; }
     uint8_t rawInputs() const { return _rawInputs; }
 private:
@@ -17,6 +18,8 @@ private:
     uint8_t _rawInputs = 0xFF;
     uint32_t _lastAttempt = 0;
     uint8_t _brightness[4] = {0, 0, 0, 0};
+    uint8_t _lastLedBits=0, _bankBBase=0;
+    bool configureLedOutputs();
     bool configure();
     void offline();
 };
