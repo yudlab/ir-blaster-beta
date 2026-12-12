@@ -38,16 +38,15 @@ void Application::renderDev5() {
     const unsigned mode=_dev5Unit?st.mode2:st.mode1, level=_dev5Unit?st.level2:st.level1;
     const bool powered=_dev5Unit?st.power2:st.power1;
     const String label=String("Dev5+4444 / ")+String(unsigned(_dev5Unit)+1)+(st.simulated?" [SIM]":"");
-    String m="Mode: --", plus="Level +: --", minus="Level -: --";
+    String m="Mode: --", plus="Level +: --";
     if(known(st)) {
-        if(!powered) { m="Mode: OFF"; plus="Level +: Power ON"; minus="Level -: OFF"; }
+        if(!powered) { m="Mode: OFF"; plus="Level +: Power ON"; }
         else {
             m=String("Mode: ")+String(mode)+"/8";
             plus=String("Level +: ")+String(level)+"/19";
-            minus=level?String("Level -: ")+String(level)+"/19":String("Level -: Power OFF");
         }
     }
-    _display.drawList(label,{m,plus,minus},_selectedItem,message);
+    _display.drawList(label,{m,plus},_selectedItem,message);
 }
 void Application::updateDev5View() {
     if(key(_motorDevice)+String(unsigned(_motorProfile.mode()))+String(_motorSavePending?1:0)!=_dev5LastView) renderDev5();
