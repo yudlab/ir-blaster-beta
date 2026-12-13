@@ -241,10 +241,10 @@ void Application::selectDevice() {
             _motorNote="Wait for control ready"; signalTrackballError();
         } else if(_motorCompEnabled || !_motorDevice.compensationConfirmed(5000)) {
             _motorNote="Disable load compensation first"; signalTrackballError();
-        } else if(st.dev5Power && (!st.buttonsReady || st.buttonsBusy || _motorDevice.buttonPending())) {
+        } else if(st.dev5Power && st.buttonsReady && (st.buttonsBusy || _motorDevice.buttonPending())) {
             _motorNote="Wait for Dev5 ready and idle"; signalTrackballError();
         } else {
-            const bool ok=st.dev5Power?_motorProfile.beginSession(millis(),_motorDevice):
+            const bool ok=(st.dev5Power && st.buttonsReady)?_motorProfile.beginSession(millis(),_motorDevice):
                 _motorProfile.beginRecord(millis(),uint8_t(_motorDevice.lastSentPot()),uint8_t(st.cap),0);
             _motorNote=ok?(_motorProfile.combined()?"Recording PWM + Dev5":"Recording motor PWM"):_motorProfile.error();
             if(!ok) signalTrackballError();
@@ -347,7 +347,7 @@ void Application::renderDevice() {
     if(_screen==Screen::DEVICE_PLAY) {
         _display.drawList(_motorProfile.combined()?"REPLAY PWM + DEV5":"REPLAY RECORDING",{_motorProfile.mode()==Mode::Playing?"Stop replay":"Play once","Cancel"},_selectedItem,"");
     } else {
-        std::vector<String> items={"Start motor","Stop motor",_motorProfile.mode()==Mode::Recording?"Stop & save recording":(_motorDevice.status().dev5Power?"Record PWM + Dev5":"Record motor PWM"),
+        std::vector<String> items={"Start motor","Stop motor",_motorProfile.mode()==Mode::Recording?"Stop & save recording":((_motorDevice.status().dev5Power && _motorDevice.status().buttonsReady)?"Record PWM + Dev5":"Record motor PWM"),
             "Replay recordings",String("Minimum speed: ")+String(_motorMinimum)+"%",String("Maximum speed: ")+String(_motorMaximum)+"%",_motorCompEnabled?"Load compensation: ON":"Load compensation: OFF"};
         if(_motorDevice.state()==State::Fault || _motorDevice.state()==State::Off) items.emplace_back("Reconnect");
         _display.drawList("BTS7690",items,_selectedItem,"");
