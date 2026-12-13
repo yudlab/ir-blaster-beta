@@ -13,8 +13,8 @@ String hint(const Bts7960Device& motor) {
     if(!st.dev5Power) return "Receiver needs Dev5 power update";
     if(!st.buttonsReady) return "SX1509 offline - check wiring";
     const String prefix=st.simulated?"SIM: ":"";
-    if(motor.state()!=Bts7960Device::State::Active) return prefix+"Waiting for control session";
-    if(motor.buttonPending() || st.buttonsBusy) return prefix+"Button pulse / release gap";
+    if(motor.state()!=Bts7960Device::State::Active && motor.state()!=Bts7960Device::State::Ready) return prefix+"Waiting for control session";
+    if(motor.buttonPending() || st.buttonsBusy) return prefix+"500 ms button pulse";
     if(st.buttonResult==2) return prefix+"Press refused - try again";
     return st.simulated?"SIM: no physical output":"Estimated state; no feedback";
 }
