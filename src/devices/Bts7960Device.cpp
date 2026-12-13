@@ -75,7 +75,7 @@ void Bts7960Device::requestStopAll() {
     queuedButton_=-1; stopAllRequested_=true; stopAllAcked_=false;
 }
 bool Bts7960Device::queueButton(unsigned command) {
-    if(stopAllRequested_ || command>5 || command%3==2 || state_!=State::Active || !status_.dev5Power || !status_.buttonsReady ||
+    if(stopAllRequested_ || command>5 || command%3==2 || (state_!=State::Active && state_!=State::Ready) || !status_.dev5Power || !status_.buttonsReady ||
        status_.buttonsBusy || buttonPending()) return false;
     queuedButton_=int(command); queuedButtonAt_=millis(); return true;
 }
@@ -101,7 +101,7 @@ void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minim
         transport_.stop(); linkUp_=false; closePending_=false; status_={}; lastPot_=-1; zeroPending_=false; return;
     }
     // A queued physical button press must not fire much later after duty traffic.
-    if(queuedButton_>=0 && now-queuedButtonAt_>=250) queuedButton_=-1;
+    if(queuedButton_>=0 && now-queuedButtonAt_>=600) queuedButton_=-1;
     if(pending_ || !status_.nonce) return;
     if(stopAllRequested_) {
         if(!stopAllAcked_) send('X',0);
@@ -113,7 +113,10 @@ void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minim
     if(!status_.extended) appliedComp_=comp=5000;
     else if(comp%100>status_.boostLimit) comp=comp/100*100;
     if(state_==State::Ready) {
-        if(appliedComp_!=comp) { sentComp_=comp; send('C',comp); }
+        if(queuedButton_>=0) {
+            const unsigned command=unsigned(queuedButton_); queuedButton_=-1;
+            if(status_.dev5Power && status_.buttonsReady && !status_.buttonsBusy) send('B',command);
+        } else if(appliedComp_!=comp) { sentComp_=comp; send('C',comp); }
         else if(inputValid && allowStart && now-readyAt_>=BtsConfig::SessionStartMs) {
             state_=State::Starting; message_="Starting control session"; send('A',0);
         } else if(now-lastAck_>=BtsConfig::CommandMs) send('Q',0);
