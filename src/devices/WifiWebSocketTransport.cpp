@@ -22,7 +22,7 @@ void logWifiEvent(arduino_event_id_t event, arduino_event_info_t info) {
 
 
 bool WifiWebSocketTransport::begin(Handler handler) {
-    stop(); handler_=std::move(handler); error_="";
+    stop(); handler_=std::move(handler); error_=""; receivedText_=false;
     const size_t n=strlen(BtsConfig::Password);
     if(n<12 || n>63 || strcmp(BtsConfig::Password,"REPLACE_WITH_YOUR_PRIVATE_PASSWORD")==0) {
         error_="Set Bts7960WifiLocal.h password"; return false;
@@ -51,6 +51,9 @@ void WifiWebSocketTransport::join() {
     started_=millis();
     const auto result=WiFi.begin(BtsConfig::Ssid,BtsConfig::Password);
     Serial0.printf("[BTS WiFi] WiFi.begin status=%d\n",int(result));
+}
+void WifiWebSocketTransport::tryOtherEndpoint() {
+    if(!receivedText_) legacyPath_=!legacyPath_;
 }
 void WifiWebSocketTransport::fail(const char* reason) {
     if(!active_ || failed_) return;
@@ -99,7 +102,9 @@ void WifiWebSocketTransport::loop() {
         Serial0.printf("[BTS WiFi] IP=%s gateway=%s RSSI=%ld\n",
             WiFi.localIP().toString().c_str(),WiFi.gatewayIP().toString().c_str(),long(WiFi.RSSI()));
         started_=millis(); // separate WebSocket handshake deadline
-        socket_.begin(BtsConfig::Host,BtsConfig::Port,BtsConfig::Path);
+        const char* path=legacyPath_?BtsConfig::LegacyPath:BtsConfig::Path;
+        Serial0.printf("[BTS WiFi] WebSocket endpoint %s\n",path);
+        socket_.begin(BtsConfig::Host,BtsConfig::Port,path);
         socket_.setAuthorization("toolbox",BtsConfig::Password);
         socket_.setReconnectInterval(1000);
         socket_.onEvent([this](WStype_t t,uint8_t* p,size_t n) {
@@ -108,10 +113,11 @@ void WifiWebSocketTransport::loop() {
                 connected_=true;
                 if(handler_) handler_(Event::Connected,nullptr,0);
             } else if(t==WStype_DISCONNECTED) {
-                // Before the first handshake, allow connection retries within
-                // the connection deadline. Never auto-reconnect an active link.
-                if(connected_) fail("WebSocket disconnected");
+                // A server may complete the HTTP upgrade then reject the path.
+                // Try the legacy endpoint on the next connection attempt.
+                if(connected_) { tryOtherEndpoint(); fail("WebSocket disconnected"); }
             } else if(t==WStype_TEXT) {
+                receivedText_=true;
                 if(handler_) handler_(Event::Text,p,n);
             } else if(t!=WStype_PING && t!=WStype_PONG) fail("Invalid WebSocket message");
         });
@@ -119,13 +125,15 @@ void WifiWebSocketTransport::loop() {
     }
     if(WiFi.status()!=WL_CONNECTED) { fail("Wi-Fi disconnected"); return; }
     socket_.loop();
-    if(!connected_ && millis()-started_>=BtsConfig::ConnectMs) fail("WebSocket connection timed out");
+    if(!failed_ && !connected_ && millis()-started_>=BtsConfig::ConnectMs) { tryOtherEndpoint(); fail("WebSocket connection timed out"); }
 }
 bool WifiWebSocketTransport::send(const char* text) {
     return active_ && !failed_ && connected_ && socket_.sendTXT(text);
 }
 void WifiWebSocketTransport::stop() {
     const bool wasActive=active_;
+    // A handshake with no initial status also merits trying the other path.
+    if(connected_ && !receivedText_) tryOtherEndpoint();
     active_=false; failed_=false; connected_=false; scanning_=false;
     if(eventRegistered_) { WiFi.removeEvent(wifiEventId_); eventRegistered_=false; }
     if(socketStarted_) socket_.disconnect();

@@ -28,10 +28,10 @@ void Application::stopDevices() {
 }
 int Application::deviceItemCount() const {
     if(_screen==Screen::DEVICES_MENU) return 2;
-    if(_screen==Screen::DEVICE_BTS7690) return _motorDevice.status().dev5Power?2:1;
+    if(_screen==Screen::DEVICE_BTS7690) return _motorDevice.status().dev5Power?3:2;
     if(_screen==Screen::DEVICE_DEV5) return 2;
     if(_screen==Screen::DEVICE_DEV5_SUB) return 2;
-    if(_screen==Screen::DEVICE_BTS7960) return _motorDevice.state()==State::Fault || _motorDevice.state()==State::Off?9:8;
+    if(_screen==Screen::DEVICE_BTS7960) return 9;
     if(_screen==Screen::DEVICE_SETTINGS) return _motorMaximum/BtsConfig::MinimumStep+1;
     if(_screen==Screen::DEVICE_MAX) return (100-_motorMinimum)/BtsConfig::MinimumStep+1;
     if(_screen==Screen::DEVICE_PWM_FREQ) return PWM_COUNT;
@@ -137,8 +137,13 @@ void Application::selectDevice() {
         _screen=Screen::DEVICE_BTS7690; _selectedItem=0; render(); return;
     }
     if(_screen==Screen::DEVICE_BTS7690) {
-        ensureMotorConnection();
-        if(_selectedItem==1 && _motorDevice.status().dev5Power) _screen=Screen::DEVICE_DEV5;
+        constexpr int linkItem=1;
+        if(_selectedItem==linkItem) {
+            if(_motorDevice.state()==State::Off) ensureMotorConnection();
+            else stopDevices();
+            _selectedItem=0; render(); return;
+        }
+        if(_selectedItem==2 && _motorDevice.status().dev5Power) _screen=Screen::DEVICE_DEV5;
         else _screen=_motorProfile.mode()==Mode::Playing?Screen::DEVICE_PLAY:Screen::DEVICE_BTS7960;
         _selectedItem=0; render(); return;
     }
@@ -161,6 +166,9 @@ void Application::selectDevice() {
         render(); return;
     }
     if(_screen==Screen::DEVICE_PWM_FREQ) {
+        if(!_motorDevice.frequencySupported()) {
+            _motorNote="Update receiver for PWM settings"; signalTrackballError(); render(); return;
+        }
         if(_motorRunning || _motorSavePending || _motorProfile.mode()!=Mode::Idle || !_motorDevice.idle() || !motorInputsValid() || _pot.percentage()!=0) {
             _motorNote="Stop motor; set knob to 0"; signalTrackballError(); render(); return;
         }
@@ -236,7 +244,7 @@ void Application::selectDevice() {
     if(_screen==Screen::DEVICE_PLAY) {
         _motorNote="";
         if(_selectedItem==0 && _motorProfile.mode()==Mode::Prepared) {
-            if(!_motorDevice.zeroConfirmed() || !_motorDevice.frequencyConfirmed(_motorPwmHz) || !_motorDevice.compensationConfirmed(motorComp())) _motorNote="Wait for connected zero PWM";
+            if(!_motorDevice.zeroConfirmed() || !_motorDevice.frequencyReady(_motorPwmHz) || !_motorDevice.compensationConfirmed(motorComp())) _motorNote="Wait for connected zero PWM";
             else if(_motorDevice.status().cap!=_motorProfile.cap()) _motorNote="Profile cap differs";
             else if(!motorInputsValid() || _pot.percentage()!=0) _motorNote="Set knob to 0, then Play";
             else if(_motorProfile.combined() && (_motorCompEnabled || _motorProfile.peakDuty()>_motorMaximum)) _motorNote="Disable boost / check max PWM";
@@ -245,11 +253,17 @@ void Application::selectDevice() {
         } else { returnMotorPage("Replay stopped"); return; }
         render(); return;
     }
-    if(_screen!=Screen::DEVICE_BTS7960 || _motorSavePending) return;
+    if(_screen!=Screen::DEVICE_BTS7960) return;
+    if(_selectedItem==8) {
+        if(_motorDevice.state()==State::Off) ensureMotorConnection();
+        else stopDevices();
+        _selectedItem=0; render(); return;
+    }
+    if(_motorSavePending) return;
     _motorNote="";
     if(_selectedItem==0) {
         if(_motorRunning) _motorNote="Already running";
-        else if(!_motorDevice.zeroConfirmed() || !_motorDevice.frequencyConfirmed(_motorPwmHz) || !_motorDevice.compensationConfirmed(motorComp()) || !motorInputsValid() || _pot.percentage()!=0)
+        else if(!_motorDevice.zeroConfirmed() || !_motorDevice.frequencyReady(_motorPwmHz) || !_motorDevice.compensationConfirmed(motorComp()) || !motorInputsValid() || _pot.percentage()!=0)
             _motorNote="Wait for ready; set knob to 0";
         else {
             _motorRunning=true; _selectedItem=1; _motorNote="Motor started";
@@ -261,7 +275,7 @@ void Application::selectDevice() {
     } else if(_selectedItem==2) {
         if(_motorProfile.mode()==Mode::Recording) { finishMotorRecording(millis()); return; }
         const auto& st=_motorDevice.status();
-        if(_motorDevice.state()!=State::Active || !_motorDevice.frequencyConfirmed(_motorPwmHz) || _motorDevice.lastSentPot()<0) {
+        if(_motorDevice.state()!=State::Active || !_motorDevice.frequencyReady(_motorPwmHz) || _motorDevice.lastSentPot()<0) {
             _motorNote="Wait for control ready"; signalTrackballError();
         } else if(_motorCompEnabled || !_motorDevice.compensationConfirmed(5000)) {
             _motorNote="Disable load compensation first"; signalTrackballError();
@@ -281,11 +295,10 @@ void Application::selectDevice() {
             else if(_selectedItem==4) { _screen=Screen::DEVICE_SETTINGS; _selectedItem=_motorMinimum/BtsConfig::MinimumStep; }
             else if(_selectedItem==5) { _screen=Screen::DEVICE_MAX; _selectedItem=(_motorMaximum-_motorMinimum)/BtsConfig::MinimumStep; }
             else if(_selectedItem==6) { _screen=Screen::DEVICE_COMP; _selectedItem=0; }
+            else if(!_motorDevice.frequencySupported()) { _motorNote="Update receiver for PWM settings"; signalTrackballError(); render(); return; }
             else { _screen=Screen::DEVICE_PWM_FREQ; _selectedItem=pwmIndex(_motorPwmHz); if(_selectedItem<0) _selectedItem=0; }
             render(); return;
         }
-    } else if(_selectedItem==8 && (_motorDevice.state()==State::Fault || _motorDevice.state()==State::Off)) {
-        _motorRunning=false; _motorCompEnabled=false; _motorDevice.begin(); _selectedItem=0;
     }
     render();
 }
@@ -294,7 +307,7 @@ void Application::backDevice() {
     if(_screen==Screen::DEVICES_MENU) { returnHome(); return; }
     if(_screen==Screen::DEVICE_BTS7690) { _screen=Screen::DEVICES_MENU; _selectedItem=1; render(); return; }
     if(_screen==Screen::DEVICE_DEV5_SUB) { _screen=Screen::DEVICE_DEV5; _selectedItem=_dev5Unit; render(); return; }
-    if(_screen==Screen::DEVICE_DEV5) { _screen=Screen::DEVICE_BTS7690; _selectedItem=1; render(); return; }
+    if(_screen==Screen::DEVICE_DEV5) { _screen=Screen::DEVICE_BTS7690; _selectedItem=_motorDevice.status().dev5Power?2:0; render(); return; }
     if(_screen==Screen::DEVICE_PLAY && _motorProfile.mode()==Mode::Playing) {
         _screen=Screen::DEVICE_BTS7690; _selectedItem=0; render(); return;
     }
@@ -311,8 +324,10 @@ String Application::controllerStatus() const {
     if(_motorProfile.mode()==Mode::Recording) return " [REC]";
     if(_motorProfile.mode()==Mode::Playing) return " [PLAY]";
     if(_motorRunning) return " [RUN]";
-    if(_motorDevice.state()==State::Fault) return " [Fault]";
-    return "";
+    if(_motorDevice.state()==State::Fault) return " [Retrying]";
+    if(_motorDevice.state()==State::Connecting) return " [Connecting]";
+    if(_motorDevice.state()==State::Off) return " [Offline]";
+    return " [Connected]";
 }
 String Application::controllerMotorLabel() const { return String("BTS7690")+controllerStatus(); }
 void Application::updateControllerMenu() {
@@ -324,12 +339,13 @@ void Application::renderDevice() {
         _controllerLastView=controllerStatus()+String(_motorDevice.status().dev5Power?"|1":"|0");
         if(_screen==Screen::DEVICES_MENU) {
             _display.drawList("DEVICES",{_stopAllPending?"Stopping all tasks...":"Stop all tasks",String("ESP-CLIENT-SFFHY")+controllerStatus()},_selectedItem,
-                _stopAllNote.length()?_stopAllNote:String("Back to Home stops motor"));
+                _stopAllNote.length()?_stopAllNote:String("Back keeps connection active"));
         } else {
             std::vector<String> items={controllerMotorLabel()};
+            items.emplace_back(_motorDevice.state()==State::Off?"Connect":"Disconnect");
             if(_motorDevice.status().dev5Power) items.emplace_back("Dev5+4444");
             if(_selectedItem>=int(items.size())) _selectedItem=0;
-            _display.drawList("ESP-CLIENT-SFFHY",items,_selectedItem,"Shared Wi-Fi controller");
+            _display.drawList("ESP-CLIENT-SFFHY",items,_selectedItem,_motorDevice.message());
         }
         return;
     }
@@ -383,8 +399,8 @@ void Application::renderDevice() {
         _display.drawList(_motorProfile.combined()?"REPLAY PWM + DEV5":"REPLAY RECORDING",{_motorProfile.mode()==Mode::Playing?"Stop replay":"Play once","Cancel"},_selectedItem,"");
     } else {
         std::vector<String> items={"Start motor","Stop motor",_motorProfile.mode()==Mode::Recording?"Stop & save recording":((_motorDevice.status().dev5Power && _motorDevice.status().buttonsReady)?"Record PWM + Dev5":"Record motor PWM"),
-            "Replay recordings",String("Minimum speed: ")+String(_motorMinimum)+"%",String("Maximum speed: ")+String(_motorMaximum)+"%",_motorCompEnabled?"Load compensation: ON":"Load compensation: OFF",String("PWM frequency: ")+String(_motorPwmHz/1000)+" kHz"};
-        if(_motorDevice.state()==State::Fault || _motorDevice.state()==State::Off) items.emplace_back("Reconnect");
+            "Replay recordings",String("Minimum speed: ")+String(_motorMinimum)+"%",String("Maximum speed: ")+String(_motorMaximum)+"%",_motorCompEnabled?"Load compensation: ON":"Load compensation: OFF",_motorDevice.status().nonce && !_motorDevice.frequencySupported()?String("PWM frequency: legacy fixed"):String("PWM frequency: ")+String(_motorPwmHz/1000)+" kHz"};
+        items.emplace_back(_motorDevice.state()==State::Off?"Connect":"Disconnect");
         _display.drawList("BTS7690",items,_selectedItem,"");
     }
     _motorLastStatus=""; _motorLastDetail=""; _motorStatusAt=0; drawMotorStatus();
@@ -412,7 +428,7 @@ void Application::drawMotorStatus() {
         second=_motorProfile.combined()?String("Start: ")+_motorProfile.initialDescription():String("Ready: ")+String(_motorProfile.duration()/1000)+"s; knob 0, Play";
     } else if(_screen==Screen::DEVICE_BTS7960 && _motorDevice.state()==State::Active && !_motorNote.length())
         second=_motorRunning?"Running - Stop motor to stop":"Stopped - knob 0, Start motor";
-    if(_screen==Screen::DEVICE_BTS7960 && st.nonce && !_motorDevice.frequencyConfirmed(_motorPwmHz) && !_motorRunning && mode==Mode::Idle)
+    if(_screen==Screen::DEVICE_BTS7960 && _motorDevice.frequencySupported() && !_motorDevice.frequencyConfirmed(_motorPwmHz) && !_motorRunning && mode==Mode::Idle)
         second=String("PWM pending: ")+String(st.pwmHz)+" -> "+String(_motorPwmHz)+" Hz";
     if(first==_motorLastStatus && second==_motorLastDetail) return;
     _motorLastStatus=first; _motorLastDetail=second; _display.drawDeviceStatus(first,second);

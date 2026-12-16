@@ -15,6 +15,8 @@ private:
     Handler handler_;
     bool active_=false, socketStarted_=false, connected_=false;
     bool failed_=false, scanning_=false, eventRegistered_=false;
+    bool legacyPath_=false, receivedText_=false;
+    void tryOtherEndpoint();
     size_t wifiEventId_=0;
     int lastWifiStatus_=-1;
     void join();

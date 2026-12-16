@@ -16,9 +16,8 @@ void Application::startStopAllTasks() {
         if(!_motorSavePending) _motorSaveAt=_stopAllAt;
         _motorSavePending=true;
     } else { _motorProfile.cancel(); _motorSavePending=false; }
-    if(_motorDevice.state()==State::Off || _motorDevice.state()==State::Fault) {
-        _wifi.stop(); _motorDevice.begin();
-    }
+    if(_motorDevice.state()==State::Off) ensureMotorConnection();
+    else if(_motorDevice.state()==State::Fault) _motorDevice.begin();
     _motorDevice.requestStopAll();
     _stopAllNote="Requesting motor / Dev5 stop";
     _selectedItem=0; render();
@@ -42,8 +41,10 @@ void Application::updateStopAllTasks() {
     }
     const bool simulated=s.simulated;
     const bool motorOnly=!s.dev5;
-    // Explicit disconnect after confirmed shutdown, or fail-safe stop on timeout.
-    _motorDevice.stop("Stop all tasks");
+    // Stop tasks without dropping a healthy connection. A failed shutdown
+    // inhibits movement and retries the link; never resume old commands.
+    if(finished) _motorDevice.finishStopAll();
+    else _motorDevice.recover("Stop all unconfirmed; reconnecting");
     const bool saving=_motorSavePending;
     bool saved=true;
     if(saving) {

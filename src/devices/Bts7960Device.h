@@ -10,6 +10,8 @@ public:
     void update(bool inputValid,bool allowStart,int pot,uint8_t minimum,bool legacy,unsigned compensation,unsigned maximum=100,bool rawDuty=false,unsigned pwmHz=BtsWire::DefaultPwmHz);
     bool queueButton(unsigned command);
     void requestStopAll();
+    void finishStopAll() { stopAllRequested_=stopAllAcked_=false; readyAt_=millis(); }
+    void recover(const char* reason) { fault(reason); }
     bool stopAllAcknowledged() const { return stopAllAcked_; }
     bool buttonPending() const { return queuedButton_>=0 || (pending_ && lastAction_=='B'); }
     int lastSentPot() const { return lastPot_; }
@@ -21,6 +23,10 @@ public:
         status_.armed && !status_.target && !status_.actual; }
     bool frequencyConfirmed(unsigned requested) const {
         return status_.nonce && status_.pwmHz==requested && !(pending_ && lastAction_=='F');
+    }
+    bool frequencySupported() const { return status_.nonce && status_.pwmHz!=0; }
+    bool frequencyReady(unsigned requested) const {
+        return status_.nonce && (!frequencySupported() || frequencyConfirmed(requested));
     }
     bool compensationConfirmed(unsigned requested) const {
         return status_.nonce && appliedComp_==requested && !(pending_ && lastAction_=='C');
@@ -39,6 +45,7 @@ private:
     bool pending_=false, closePending_=false, zeroPending_=false, linkUp_=false;
     bool stopAllRequested_=false, stopAllAcked_=false;
     char lastAction_=0;
+    uint32_t retryAt_=0;
     uint32_t sentAt_=0,lastAck_=0,connectedAt_=0,readyAt_=0,lastDutyAt_=0;
     int lastPot_=-1, queuedButton_=-1;
     uint32_t queuedButtonAt_=0, buttonAckSerial_=0;

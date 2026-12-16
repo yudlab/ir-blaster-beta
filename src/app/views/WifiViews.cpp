@@ -5,6 +5,12 @@ bool Application::isWifiScreen() const {
 }
 
 void Application::openWifi() {
+    // Explorer would reconfigure the same Wi-Fi radio and drop the controller.
+    if(_motorDevice.state()!=Bts7960Device::State::Off) {
+        _messageTitle="DEVICE CONNECTED";
+        _messageBody="Disconnect ESP-CLIENT-SFFHY in Devices before using Wi-Fi Explorer.";
+        _screen=Screen::MESSAGE; render(); return;
+    }
     _wifi.stop();
     if (!_storage.isMounted() && !_storage.begin()) {
         _messageTitle = "SD NOT READY";

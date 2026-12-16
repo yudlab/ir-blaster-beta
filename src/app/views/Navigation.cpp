@@ -113,10 +113,8 @@ void Application::returnHome() {
     if(_stopAllPending) return; // Keep the stop sequence alive until confirmed or failed.
     _horizontalNav.clearCandidate();
     _verticalNav.reset();
-    if (isDeviceScreen() && _motorProfile.combined() && _motorProfile.mode()==MotorProfile::Mode::Playing) {
-        finishCombinedReplay("Replay stopped from Home"); return;
-    }
-    if (isDeviceScreen()) stopDevices();
+    // Navigation never owns the device connection or a running session.
+    // Stop motor / Stop all tasks / Disconnect are explicit user actions.
     if (isCameraScreen()) _camera.end();
     if (isIrScreen()) _ir.cancel();
     if (isWifiScreen()) _wifi.stop();

@@ -25,3 +25,7 @@ Normal Stop & save freezes motor events, accounts for an in-flight Dev5 press an
 ## PWM frequency (BTS7690)
 
 Open Devices > ESP-CLIENT-SFFHY > BTS7690 > PWM frequency. Stop the motor and turn the knob to zero before selecting 1, 8, 16, 20, 22 (default), or 25 kHz. The Toolbox saves the desired setting in Preferences; the receiver persists it in EEPROM and confirms the applied frequency before motor start or recording/playback. The new Toolbox requires the updated receiver (`/bts7960-v2`); flash the receiver first. Existing recordings keep their PWM values and timing, not the switching frequency. Re-test torque, driver temperature, and Wi-Fi stability at higher frequencies.
+
+## Persistent controller connection
+
+The controller stays connected when returning Home, navigating menus or using Stop all tasks. Disconnect explicitly from the controller or motor menu; this stops motor output and cancels local recording/replay. Connection failures retry after 1.5 seconds and never resume motion or playback automatically. Wi-Fi Explorer requires explicit disconnect because it uses the same radio. The Toolbox tries `/bts7960-v2` and falls back to `/bts7960` for older receivers; fixed-frequency legacy connections keep motor control but disable PWM frequency editing until updated. Restart the Toolbox after upgrading a legacy receiver to prefer v2 again. The independent motor lease remains unchanged.

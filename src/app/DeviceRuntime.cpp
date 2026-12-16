@@ -24,6 +24,13 @@ void Application::updateMotorDevice() {
     const bool valid=motorInputsValid();
     const int knob=_pot.percentage();
     const auto old=_motorDevice.state();
+    // A fault may originate in a menu helper between service ticks. Clear all
+    // motion intent before the reconnect state machine gets another turn.
+    if(old==State::Fault) {
+        _motorRunning=false; _motorCompEnabled=false;
+        if(_motorProfile.mode()!=Mode::Idle) _motorProfile.cancel();
+        _motorSavePending=false;
+    }
     const auto mode=_motorProfile.mode();
     const bool manual=_screen==Screen::DEVICE_BTS7960;
     const bool motorView=isMotorScreen();
@@ -44,6 +51,14 @@ void Application::updateMotorDevice() {
         playing?_motorProfile.minimum():0,playing && _motorProfile.legacy(),motorComp(),_motorMaximum,playing && _motorProfile.combined(),_motorPwmHz);
     now=millis(); const auto state=_motorDevice.state();
     const auto& status=_motorDevice.status();
+    if(old==State::Active && state==State::Ready) {
+        _motorRunning=false; _motorCompEnabled=false;
+        _motorProfile.cancel(); _motorSavePending=false;
+        _motorNote="Motor disarmed; connection retained";
+        if(motorView && !manual) { _screen=Screen::DEVICE_BTS7960; _selectedItem=0; }
+        if(isDeviceScreen()) render();
+        return;
+    }
     if(_motorCompEnabled && (state==State::Fault || state==State::Off ||
        (status.nonce && motorComp()==5000))) {
         _motorCompEnabled=false;
@@ -66,7 +81,7 @@ void Application::updateMotorDevice() {
             if(state!=State::Active || !_motorProfile.sampleSession(_motorSaveAt,_motorDevice,true)) {
                 _motorNote=state!=State::Active?String("Session save aborted: control lost"):_motorProfile.error();
                 _motorProfile.cancel(); _motorSavePending=false;
-                _motorDevice.stop("Session save failed"); signalTrackballError(); render(); return;
+                _motorDevice.recover("Session save failed"); signalTrackballError(); render(); return;
             }
             if(!_motorProfile.sessionSettled() || _motorDevice.buttonPending() || status.buttonsBusy) return;
         }
@@ -86,10 +101,11 @@ void Application::updateMotorDevice() {
         if(state!=State::Active || _motorDevice.lastSentPot()<0) {
             _motorProfile.cancel(); _motorNote="Recording aborted: control lost"; signalTrackballError(); if(isDeviceScreen()) render();
         } else if(!(_motorProfile.combined()?_motorProfile.sampleSession(now,_motorDevice):_motorProfile.sample(now,uint8_t(_motorDevice.lastSentPot())))) {
-            const String note=_motorProfile.error(); _motorDevice.stop("SD write failed"); _motorRunning=false;
+            const String note=_motorProfile.error(); _motorDevice.recover("SD write failed"); _motorRunning=false;
             _motorNote=note; signalTrackballError(); if(isDeviceScreen()) render();
         } else if(_motorProfile.elapsed(now)>=BtsConfig::MaxProfileMs) { finishMotorRecording(now); return; }
     }
     if(old!=state && (state==State::Connecting || state==State::Active)) _motorNote="";
+    if(old!=state && isControllerMenu()) render();
     if(manual || _screen==Screen::DEVICE_PLAY) drawMotorStatus();
 }
