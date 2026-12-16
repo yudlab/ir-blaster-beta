@@ -7,7 +7,7 @@ public:
     enum class State { Off, Connecting, Ready, Starting, Active, Fault };
     explicit Bts7960Device(DeviceTransport& transport):transport_(transport){}
     bool begin();
-    void update(bool inputValid,bool allowStart,int pot,uint8_t minimum,bool legacy,unsigned compensation,unsigned maximum=100,bool rawDuty=false);
+    void update(bool inputValid,bool allowStart,int pot,uint8_t minimum,bool legacy,unsigned compensation,unsigned maximum=100,bool rawDuty=false,unsigned pwmHz=BtsWire::DefaultPwmHz);
     bool queueButton(unsigned command);
     void requestStopAll();
     bool stopAllAcknowledged() const { return stopAllAcked_; }
@@ -19,6 +19,9 @@ public:
     void cancelQueuedButton() { queuedButton_=-1; }
     bool zeroConfirmed() const { return state_==State::Active && lastPot_==0 &&
         status_.armed && !status_.target && !status_.actual; }
+    bool frequencyConfirmed(unsigned requested) const {
+        return status_.nonce && status_.pwmHz==requested && !(pending_ && lastAction_=='F');
+    }
     bool compensationConfirmed(unsigned requested) const {
         return status_.nonce && appliedComp_==requested && !(pending_ && lastAction_=='C');
     }
@@ -41,7 +44,7 @@ private:
     uint32_t queuedButtonAt_=0, buttonAckSerial_=0;
     unsigned sentButton_=0;
     bool buttonAckAccepted_=false;
-    unsigned appliedComp_=UINT32_MAX,sentComp_=0;
+    unsigned appliedComp_=UINT32_MAX,sentComp_=0,sentPwmHz_=0;
     void event(DeviceTransport::Event event,const uint8_t* p,size_t n);
     bool send(char action,unsigned value);
     void fault(const char* reason);

@@ -41,7 +41,7 @@ void Application::updateMotorDevice() {
     const int desired=_motorSavePending?0:playing?_motorProfile.value():valid?
         int(MotorScale::manualLevel(_motorRunning,unsigned(knob),_motorMinimum,_motorMaximum)):0;
     _motorDevice.update(valid,true,desired,
-        playing?_motorProfile.minimum():0,playing && _motorProfile.legacy(),motorComp(),_motorMaximum,playing && _motorProfile.combined());
+        playing?_motorProfile.minimum():0,playing && _motorProfile.legacy(),motorComp(),_motorMaximum,playing && _motorProfile.combined(),_motorPwmHz);
     now=millis(); const auto state=_motorDevice.state();
     const auto& status=_motorDevice.status();
     if(_motorCompEnabled && (state==State::Fault || state==State::Off ||
@@ -49,6 +49,10 @@ void Application::updateMotorDevice() {
         _motorCompEnabled=false;
         _motorRunning=false;
         _motorNote="Compensation disabled";
+    }
+    if(_motorNote=="Applying PWM frequency" && _motorDevice.frequencyConfirmed(_motorPwmHz)) {
+        _motorNote=String("PWM applied: ")+String(_motorPwmHz)+" Hz";
+        if(manual) drawMotorStatus();
     }
     if(_motorNote=="Stop requested" && _motorDevice.zeroConfirmed()) _motorNote="Motor stopped";
     if(_screen==Screen::DEVICE_COMP && _motorNote=="Applying compensation" &&

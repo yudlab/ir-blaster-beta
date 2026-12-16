@@ -7,6 +7,8 @@
 #include <string.h>
 
 namespace BtsWire {
+constexpr unsigned DefaultPwmHz=22000;
+constexpr bool validPwmHz(unsigned hz) { return hz>=100 && hz<=25000; }
 struct Command { uint32_t nonce=0; char action=0; unsigned value=0; };
 struct Status {
     uint32_t nonce=0;
@@ -16,6 +18,7 @@ struct Status {
     unsigned boostLimit=0, compensation=5000;
     bool dev5=false, dev5Power=false;
     unsigned simulated=0, power1=1, power2=1;
+    unsigned pwmHz=0; // zero means legacy peer / no frequency extension
     unsigned buttonsReady=0, buttonsBusy=0, buttonResult=0, mode1=1, level1=0, mode2=1, level2=0;
 };
 struct Reader {
@@ -42,15 +45,26 @@ inline bool parseCommand(const uint8_t* p,size_t n,Command& c) {
     Reader r{p,n}; uint32_t value=0;
     if(!r.prefix() || !r.number(c.nonce) || !r.space() || r.pos>=n) return false;
     c.action=char(p[r.pos++]);
-    if(!r.space() || !r.number(value) || r.pos!=n || value>8020) return false;
+    if(!r.space() || !r.number(value) || r.pos!=n || value>25000) return false;
     c.value=unsigned(value);
     return (c.action=='S' && c.value==0) ||
         (c.nonce && (((c.action=='Q' || c.action=='X') && c.value==0) ||
          (c.action=='A' && c.value<=1) || (c.action=='D' && c.value<=100) ||
          (c.action=='B' && c.value<=5) ||
+         (c.action=='F' && validPwmHz(c.value)) ||
          (c.action=='C' && c.value/100>=10 && c.value/100<=80 && c.value%100<=20)));
 }
 inline bool parseStatus(const uint8_t* p,size_t n,Status& s) {
+    s.pwmHz=0;
+    if(!p || n>=96) return false;
+    // Tagged suffix is independent of optional compensation/Dev5 fields.
+    for(size_t i=5;i+3<n;++i) {
+        if(p[i]==' ' && p[i+1]=='F' && p[i+2]==' ') {
+            Reader tail{p,n,i+3}; uint32_t hz=0;
+            if(!tail.number(hz) || tail.pos!=n || !validPwmHz(hz)) return false;
+            s.pwmHz=unsigned(hz); n=i; break;
+        }
+    }
     Reader r{p,n}; uint32_t v[7]={};
     if(!r.prefix() || !r.number(s.nonce) || !s.nonce) return false;
     for(auto& x:v) if(!r.space() || !r.number(x) || x>100) return false;
@@ -99,5 +113,9 @@ inline void formatStatus(char (&out)[96],const Status& s) {
     else
         snprintf(out,sizeof(out),"BTS1 %lu %u %u %u %u %u %u %u",
             (unsigned long)s.nonce,s.ready,s.armed,s.interlock,s.reverse,s.target,s.actual,s.cap);
+    if(s.pwmHz) {
+        const size_t used=strlen(out);
+        snprintf(out+used,sizeof(out)-used," F %u",s.pwmHz);
+    }
 }
 }

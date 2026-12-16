@@ -39,9 +39,15 @@ void Bts7960Device::event(DeviceTransport::Event e,const uint8_t* p,size_t n) {
         return;
     }
     if(!next.ready || next.reverse || !next.interlock) { fault("Motor/interlock fault - reconnect"); return; }
+    if(!next.pwmHz) { fault("Update receiver for PWM settings"); return; }
     if(state_==State::Connecting) {
         if(next.armed) { fault("Unexpected active motor"); return; }
         state_=State::Ready; readyAt_=lastAck_; message_="Connected - stopped";
+    } else if(action=='F') {
+        if(next.target || next.actual || next.armed!=(state_==State::Active) || next.pwmHz!=sentPwmHz_) {
+            fault("PWM frequency ACK invalid"); return;
+        }
+        message_="PWM frequency applied";
     } else if(action=='C') {
         if(next.target || next.actual || next.armed!=(state_==State::Active)) { fault("Compensation ACK invalid"); return; }
         if(!next.extended) { fault("Missing compensation status"); return; }
@@ -85,7 +91,7 @@ void Bts7960Device::stop(const char* reason) {
     transport_.stop(); state_=State::Off; pending_=closePending_=zeroPending_=linkUp_=false;
     status_={}; lastAction_=0; lastPot_=-1; appliedComp_=UINT32_MAX; message_=reason;
 }
-void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minimum,bool legacy,unsigned comp,unsigned maximum,bool rawDuty) {
+void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minimum,bool legacy,unsigned comp,unsigned maximum,bool rawDuty,unsigned pwmHz) {
     if(state_==State::Off || (state_==State::Fault && !closePending_)) return;
     if(!stopAllRequested_ && (state_==State::Starting || state_==State::Active) &&
         (!inputValid || pot<0 || pot>100)) fault("Pot input unavailable - reconnect");
@@ -112,8 +118,10 @@ void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minim
     // C to them; their new-session default is uncompensated control.
     if(!status_.extended) appliedComp_=comp=5000;
     else if(comp%100>status_.boostLimit) comp=comp/100*100;
+    if(!BtsWire::validPwmHz(pwmHz)) { fault("Invalid PWM frequency"); return; }
     if(state_==State::Ready) {
-        if(queuedButton_>=0) {
+        if(!frequencyConfirmed(pwmHz)) { sentPwmHz_=pwmHz; send('F',pwmHz); }
+        else if(queuedButton_>=0) {
             const unsigned command=unsigned(queuedButton_); queuedButton_=-1;
             if(status_.dev5Power && status_.buttonsReady && !status_.buttonsBusy) send('B',command);
         } else if(appliedComp_!=comp) { sentComp_=comp; send('C',comp); }
@@ -123,6 +131,10 @@ void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minim
         return;
     }
     if(state_!=State::Active) return;
+    if(!frequencyConfirmed(pwmHz)) {
+        if(zeroConfirmed()) { sentPwmHz_=pwmHz; send('F',pwmHz); return; }
+        pot=0;
+    }
     if(appliedComp_!=comp) {
         if(zeroConfirmed()) { sentComp_=comp; send('C',comp); return; }
         pot=0;

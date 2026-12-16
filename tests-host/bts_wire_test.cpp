@@ -12,6 +12,12 @@ int main() {
     assert(cmd("BTS1 123 X 0"));
     assert(!cmd("BTS1 0 X 0"));
     assert(!cmd("BTS1 123 X 1"));
+    assert(cmd("BTS1 123 F 22000"));
+    assert(cmd("BTS1 123 F 100"));
+    assert(cmd("BTS1 123 F 25000"));
+    assert(!cmd("BTS1 123 F 25001"));
+    assert(!cmd("BTS1 123 F 99"));
+    assert(!cmd("BTS1 0 F 22000"));
     assert(cmd("BTS1 123 C 5020"));
     assert(!cmd("BTS1 123 C 5021"));
     assert(!cmd("BTS1 123 D 5020"));
@@ -60,6 +66,12 @@ void testDev5Extension() {
     BtsWire::formatStatus(text,s);
     assert(BtsWire::parseStatus(reinterpret_cast<const uint8_t*>(text),strlen(text),out));
     assert(out.dev5Power && out.simulated && out.power1 && !out.power2);
+    s.pwmHz=22000; BtsWire::formatStatus(text,s);
+    assert(BtsWire::parseStatus(reinterpret_cast<const uint8_t*>(text),strlen(text),out));
+    assert(out.pwmHz==22000 && out.dev5Power && !out.power2);
+    assert(status("BTS1 1 1 0 1 0 0 0 100 F 1000"));
+    assert(!status("BTS1 1 1 0 1 0 0 0 100 F 25001"));
+    assert(!status("BTS1 1 1 0 1 0 0 0 100 F 22000 extra"));
     s.level2=1; BtsWire::formatStatus(text,s);
     assert(!BtsWire::parseStatus(reinterpret_cast<const uint8_t*>(text),strlen(text),out));
     BtsWire::Command c{};
