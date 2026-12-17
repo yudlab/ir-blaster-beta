@@ -3,7 +3,7 @@
 #include <functional>
 
 // Device protocols depend only on text messages, not the physical transport.
-// A future UART/BLE adapter can implement this same interface.
+// UART implements this interface; application state remains transport-independent.
 class DeviceTransport {
 public:
     enum class Event { Connected, Disconnected, Text, Error };

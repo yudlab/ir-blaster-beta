@@ -51,7 +51,7 @@ void Application::beginInput() {
 
     const bool busReady = Wire.begin(I2CConfig::PIN_SDA, I2CConfig::PIN_SCL, I2CConfig::CLOCK_HZ);
     Wire.setTimeOut(TrackballConfig::I2C_TIMEOUT_MS);
-    Serial0.printf("[I2C] begin=%s SDA=GPIO%d SCL=GPIO%d clock=%lu Hz\n",
+    Serial.printf("[I2C] begin=%s SDA=GPIO%d SCL=GPIO%d clock=%lu Hz\n",
         busReady ? "OK" : "FAILED", I2CConfig::PIN_SDA, I2CConfig::PIN_SCL,
         static_cast<unsigned long>(I2CConfig::CLOCK_HZ));
     if (busReady) scanI2CBus();
@@ -60,7 +60,7 @@ void Application::beginInput() {
     trackballUpEdges = trackballDownEdges = trackballLeftEdges = trackballRightEdges = 0;
     sampleTrackball(_trackballPrevious, millis());
     _buttonStableState = combinedButtonHigh();
-    Serial0.println("[TRACKBALL] SX1509 IO0-4: U/D/L/R/BTN; IO12-15: R/G/B/W");
+    Serial.println("[TRACKBALL] SX1509 IO0-4: U/D/L/R/BTN; IO12-15: R/G/B/W");
 }
 
 void Application::armInputAfterStartup() {
@@ -88,7 +88,7 @@ void Application::armInputAfterStartup() {
     _buttonPendingClick = false;
     _buttonSecondClickCandidate = false;
     _buttonHoldHandled = false;
-    Serial0.printf("[INPUT] Startup baseline: Hall=0x%X BOOT=%s; navigation settling\n",
+    Serial.printf("[INPUT] Startup baseline: Hall=0x%X BOOT=%s; navigation settling\n",
                    unsigned(_trackballPrevious), _buttonStableState ? "HIGH" : "LOW");
 }
 
@@ -96,12 +96,10 @@ bool Application::hasRunningTask() const {
     const auto mode=_motorProfile.mode();
     const auto& st=_motorDevice.status();
     // Runtime state, not the current menu. A connected, idle controller
-    // does not count as running; neither does an ON Dev5 unit at level 0.
+    // does not count as running.
     return _motorRunning || _motorSavePending || _stopAllPending ||
         mode==MotorProfile::Mode::Recording || mode==MotorProfile::Mode::Playing ||
-        st.target || st.actual || _motorDevice.buttonPending() ||
-        (st.dev5Power && st.buttonsReady &&
-          (st.buttonsBusy || (st.power1 && st.level1) || (st.power2 && st.level2))) ||
+        st.target || st.actual ||
         _ir.taskActive() || _usb.keyboardActive();
 }
 
@@ -203,10 +201,10 @@ void Application::updateTrackball() {
         moveSelection(trackballMovement);
     }
     if (action == HorizontalNavigation::Action::Back) {
-        Serial0.println("[INPUT] Trackball LEFT -> Back");
+        Serial.println("[INPUT] Trackball LEFT -> Back");
         back();
     } else if (action == HorizontalNavigation::Action::Select) {
-        Serial0.println("[INPUT] Trackball RIGHT -> Select");
+        Serial.println("[INPUT] Trackball RIGHT -> Select");
         select();
     }
 }
@@ -230,7 +228,7 @@ void Application::updateButton() {
             _buttonArmed = true;
             _buttonLastAcceptedChange = now;
             _buttonPressedAt = now;
-            Serial0.println("[INPUT] BOOT button armed");
+            Serial.println("[INPUT] BOOT button armed");
         }
         return;
     }
@@ -296,7 +294,7 @@ void Application::updateButton() {
             } else if (_buttonSecondClickCandidate) {
                 _buttonPendingClick = false;
                 _buttonSecondClickCandidate = false;
-                Serial0.println("[BTN] Double click -> Select");
+                Serial.println("[BTN] Double click -> Select");
                 select();
             } else {
                 _buttonSecondClickCandidate = false;
@@ -355,7 +353,7 @@ void Application::pollTrackball() {
         if (now - _inputStartupAt >= InputConfig::STARTUP_SETTLE_MS &&
             now - _trackballQuietSince >= InputConfig::STARTUP_QUIET_MS) {
             _trackballArmed = true;
-            Serial0.printf("[INPUT] Trackball armed: Hall=0x%X\n", unsigned(current));
+            Serial.printf("[INPUT] Trackball armed: Hall=0x%X\n", unsigned(current));
         }
         return; // Never generate an edge from the initial baseline.
     }
@@ -401,8 +399,8 @@ void Application::setTrackballLed(int channel, bool on) {
 }
 
 void Application::setTrackballError(bool active) {
-    if(active) Serial0.println("[TRACKBALL] Persistent service error; see diagnostics");
+    if(active) Serial.println("[TRACKBALL] Persistent service error; see diagnostics");
 }
 void Application::signalTrackballError() {
-    Serial0.println("[TRACKBALL] Operation error; see on-screen status");
+    Serial.println("[TRACKBALL] Operation error; see on-screen status");
 }

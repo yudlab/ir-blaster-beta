@@ -1,5 +1,5 @@
 #include "app/Application.h"
-#include "devices/Bts7960WifiConfig.h"
+#include "devices/BtsSerialConfig.h"
 #include "devices/MotorScale.h"
 
 namespace {
@@ -13,7 +13,6 @@ void Application::updateDevices() {
     if(_stopAllPending) { updateStopAllTasks(); return; }
     updateMotorDevice();
     updateControllerMenu();
-    if(_screen==Screen::DEVICE_DEV5 || _screen==Screen::DEVICE_DEV5_SUB) updateDev5View();
 }
 
 void Application::updateMotorDevice() {
@@ -37,18 +36,17 @@ void Application::updateMotorDevice() {
     const bool playing=mode==Mode::Playing;
     if(playing) {
         if(!valid || old!=State::Active) { returnMotorPage("Replay stopped"); return; }
-        const bool combined=_motorProfile.combined();
-        const auto step=combined?_motorProfile.advanceSession(now,_motorDevice):_motorProfile.advance(now,_motorDevice.lastSentPot());
+        const auto step=_motorProfile.advance(now,_motorDevice.lastSentPot());
         if(step!=MotorProfile::Step::Continue) {
             const String note=step==MotorProfile::Step::Finished?"Replay finished; stopped":_motorProfile.error();
             if(step==MotorProfile::Step::Error) signalTrackballError();
-            if(combined) finishCombinedReplay(note); else returnMotorPage(note); return;
+            returnMotorPage(note); return;
         }
     }
     const int desired=_motorSavePending?0:playing?_motorProfile.value():valid?
         int(MotorScale::manualLevel(_motorRunning,unsigned(knob),_motorMinimum,_motorMaximum)):0;
     _motorDevice.update(valid,true,desired,
-        playing?_motorProfile.minimum():0,playing && _motorProfile.legacy(),motorComp(),_motorMaximum,playing && _motorProfile.combined(),_motorPwmHz);
+        playing?_motorProfile.minimum():0,playing && _motorProfile.legacy(),motorComp(),_motorMaximum,false,_motorPwmHz);
     now=millis(); const auto state=_motorDevice.state();
     const auto& status=_motorDevice.status();
     if(old==State::Active && state==State::Ready) {
@@ -75,22 +73,11 @@ void Application::updateMotorDevice() {
         _motorNote="Compensation ON"; render(); return;
     }
     if(_motorSavePending) {
-        if(_motorProfile.combined()) {
-            // Freeze PWM at the stop timestamp but account for an already
-            // transmitted auxiliary press, then wait for its completion.
-            if(state!=State::Active || !_motorProfile.sampleSession(_motorSaveAt,_motorDevice,true)) {
-                _motorNote=state!=State::Active?String("Session save aborted: control lost"):_motorProfile.error();
-                _motorProfile.cancel(); _motorSavePending=false;
-                _motorDevice.recover("Session save failed"); signalTrackballError(); render(); return;
-            }
-            if(!_motorProfile.sessionSettled() || _motorDevice.buttonPending() || status.buttonsBusy) return;
-        }
         if(_motorDevice.zeroConfirmed() || state==State::Off || state==State::Fault) completeMotorRecording();
         else if(manual || _screen==Screen::DEVICE_PLAY) drawMotorStatus();
         return;
     }
     if(state==State::Fault && old!=state) {
-        if(playing && _motorProfile.combined()) { signalTrackballError(); finishCombinedReplay("Replay connection fault"); return; }
         _motorRunning=false; _motorCompEnabled=false; signalTrackballError(); _motorNote=_motorDevice.message();
         if(playing || mode==Mode::Recording) _motorProfile.cancel();
         if(motorView && !manual) { _motorProfile.cancel(); _screen=Screen::DEVICE_BTS7960; _selectedItem=0; }
@@ -100,7 +87,7 @@ void Application::updateMotorDevice() {
     if(mode==Mode::Recording) {
         if(state!=State::Active || _motorDevice.lastSentPot()<0) {
             _motorProfile.cancel(); _motorNote="Recording aborted: control lost"; signalTrackballError(); if(isDeviceScreen()) render();
-        } else if(!(_motorProfile.combined()?_motorProfile.sampleSession(now,_motorDevice):_motorProfile.sample(now,uint8_t(_motorDevice.lastSentPot())))) {
+        } else if(!_motorProfile.sample(now,uint8_t(status.target))) {
             const String note=_motorProfile.error(); _motorDevice.recover("SD write failed"); _motorRunning=false;
             _motorNote=note; signalTrackballError(); if(isDeviceScreen()) render();
         } else if(_motorProfile.elapsed(now)>=BtsConfig::MaxProfileMs) { finishMotorRecording(now); return; }

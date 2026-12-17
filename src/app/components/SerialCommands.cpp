@@ -6,8 +6,8 @@
 void Application::updateSerial() {
     if (_usb.keyboardActive()) return;
     static String serialLine;
-    while ((Serial.available() || Serial0.available()) && !_usb.keyboardActive()) {
-        const char key = static_cast<char>(Serial.available() ? Serial.read() : Serial0.read());
+    while (Serial.available() && !_usb.keyboardActive()) {
+        const char key = static_cast<char>(Serial.read());
         if (key == '\r') continue;
         if (key == '\n') {
             if (serialLine.equalsIgnoreCase("SCAN") || serialLine.equalsIgnoreCase("I2C SCAN")) {

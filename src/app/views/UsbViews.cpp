@@ -5,7 +5,7 @@ void Application::selectUsb() {
         if (_selectedItem == 0) {
             _usb.enterMouse();
             _screen = Screen::MOUSE_MODE;
-            Serial0.println("[USB] Mouse Mode active; trackball controls pointer");
+            Serial.println("[USB] Mouse Mode active; trackball controls pointer");
         } else {
             _screen = Screen::MOUSE_SENSITIVITY;
             _selectedItem = _usb.sensitivity();
@@ -40,7 +40,7 @@ void Application::selectUsb() {
         _usb.saveMouseSettings(_storage);
         _screen = Screen::MOUSE_MENU;
         _selectedItem = 1;
-        Serial0.printf("[MOUSE] Sensitivity set to level %d\n", _usb.sensitivity() + 1);
+        Serial.printf("[MOUSE] Sensitivity set to level %d\n", _usb.sensitivity() + 1);
         render();
         return;
     }
@@ -160,5 +160,5 @@ void Application::exitMouseMode() {
     _screen = Screen::HOME;
     _selectedItem = 4;
     render();
-    Serial0.println("[USB] Mouse Mode exited");
+    Serial.println("[USB] Mouse Mode exited");
 }

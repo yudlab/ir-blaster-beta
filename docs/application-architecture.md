@@ -17,4 +17,4 @@ Regression checklist: boot with/without SX1509; camera-independent SD mount and 
 
 ## Devices
 
-The Devices menu is a separate view with its own updateDevices() loop. DeviceTransport abstracts message transport; WifiWebSocketTransport handles Wi-Fi and WebSockets, and Bts7960Device handles the motor protocol, arming and heartbeat. The existing Wi-Fi Explorer is stopped before opening Devices; leaving or returning Home stops the motor session and releases Wi-Fi. Future UART or BLE implementations can implement DeviceTransport. See docs/DEVICES.md.
+The Devices menu has its own updateDevices() loop. DeviceTransport abstracts messages; UartTransport owns GPIO43/44 and CRC framing; Bts7960Device handles the motor protocol and heartbeat. Menu navigation never owns the UART session. Explicit Disconnect stops it; the receiver has its own command lease and watchdog. The Wi-Fi Explorer remains independent. See docs/DEVICES.md.

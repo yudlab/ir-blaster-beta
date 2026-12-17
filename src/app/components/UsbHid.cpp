@@ -26,7 +26,7 @@ void UsbHid::begin() {
         USB.begin();
         usbMouseStarted = true;
         usbKeyboardStarted = true;
-        Serial0.println("[USB] HID mouse interface initialised");
+        Serial.println("[USB] HID mouse interface initialised");
     }
 }
 
@@ -39,25 +39,25 @@ void UsbHid::loadMouseSettings(StorageManager& storage) {
     file.close();
     if (value >= 0 && value < MOUSE_SENSITIVITY_LEVELS) {
         _mouseSensitivity = static_cast<uint8_t>(value);
-        Serial0.printf("[MOUSE] Loaded sensitivity level %d from SD\n", value + 1);
+        Serial.printf("[MOUSE] Loaded sensitivity level %d from SD\n", value + 1);
     }
 }
 
 void UsbHid::saveMouseSettings(StorageManager& storage) {
     if (!storage.isMounted() && !storage.begin()) {
-        Serial0.println("[MOUSE] Cannot save sensitivity: SD unavailable");
+        Serial.println("[MOUSE] Cannot save sensitivity: SD unavailable");
         return;
     }
     File file = storage.openFile(MOUSE_SETTINGS_PATH, FILE_WRITE);
     if (!file) {
-        Serial0.println("[MOUSE] Cannot open sensitivity file on SD");
+        Serial.println("[MOUSE] Cannot open sensitivity file on SD");
         return;
     }
     file.seek(0);
     file.printf("%u\n", static_cast<unsigned>(_mouseSensitivity));
     file.flush();
     file.close();
-    Serial0.printf("[MOUSE] Saved sensitivity level %u to SD\n", static_cast<unsigned>(_mouseSensitivity + 1));
+    Serial.printf("[MOUSE] Saved sensitivity level %u to SD\n", static_cast<unsigned>(_mouseSensitivity + 1));
 }
 
 void UsbHid::enterMouse() {

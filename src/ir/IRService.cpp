@@ -98,13 +98,13 @@ IRService::IRService()
 
 bool IRService::begin() {
     if (!SD_MMC.cardType()) {
-        Serial0.println("[IR] SD card not mounted; IR storage unavailable");
+        Serial.println("[IR] SD card not mounted; IR storage unavailable");
     }
     _rx.setMaxRxSymbols(MAX_CAPTURE_TICKS);
     const bool rxOk = _rx.begin();
     const bool txOk = _tx.begin();
     _ready = rxOk && txOk;
-    Serial0.printf("[IR] RMT receiver GPIO%d: %s | transmitter GPIO%d: %s\n",
+    Serial.printf("[IR] RMT receiver GPIO%d: %s | transmitter GPIO%d: %s\n",
                    IRConfig::PIN_RX, rxOk ? "ready" : "failed",
                    IRConfig::PIN_TX, txOk ? "ready" : "failed");
     return _ready;
@@ -193,7 +193,7 @@ bool IRService::saveCapture(const esp32irpk::IRReceiveResult<>& result,
     const uint32_t carrier=bits ? protocolCarrier(bits->protocol_id,IRConfig::DEFAULT_CARRIER_HZ) : IRConfig::DEFAULT_CARRIER_HZ;
     file.printf("carrier=%lu\n", static_cast<unsigned long>(carrier));
     file.printf("ticks=%u\n", static_cast<unsigned>(count));
-    Serial0.printf("[IR] Saved protocol=%u bits=%u carrier=%lu ticks=%u\n",
+    Serial.printf("[IR] Saved protocol=%u bits=%u carrier=%lu ticks=%u\n",
         bits?unsigned(bits->protocol_id):0U,bits?unsigned(bits->bit_length):0U,
         static_cast<unsigned long>(carrier),unsigned(count));
     for (size_t i = 0; i < count; ++i) {
@@ -219,7 +219,7 @@ void IRService::pollCapture() {
     _captureFinished = true;
     _learning = false;
     if (_captureSucceeded) ++_capturedCount;
-    Serial0.printf("[IR] Capture %s: %s\n", _captureSucceeded ? "saved" : "failed",
+    Serial.printf("[IR] Capture %s: %s\n", _captureSucceeded ? "saved" : "failed",
                    _capturePath.c_str());
 }
 
@@ -313,7 +313,7 @@ bool IRService::sendFile(const String& path) {
     if (!decoded && !rawValid) { _replayError="No usable decoded or raw frame"; return false; }
     const uint16_t* data=decoded?canonical:ticks.data();
     size_t len=decoded?out.len:ticks.size();
-    Serial0.printf("[IR] Replay %s: %s protocol=%lu bits=%lu value=%llu carrier=%lu ticks=%u\n",
+    Serial.printf("[IR] Replay %s: %s protocol=%lu bits=%lu value=%llu carrier=%lu ticks=%u\n",
         path.c_str(),decoded?"decoded":"raw",static_cast<unsigned long>(protocol),
         static_cast<unsigned long>(bitLength),static_cast<unsigned long long>(bits),
         static_cast<unsigned long>(carrier),unsigned(len));
@@ -327,7 +327,7 @@ bool IRService::sendFile(const String& path) {
         }
         if (j+1<frames && duration<45000) delay((45000-duration+999)/1000);
     }
-    Serial0.println("[IR] Local transmit complete");
+    Serial.println("[IR] Local transmit complete");
     return true;
 }
 
@@ -357,7 +357,7 @@ void IRService::pollReplay() {
         return;
     }
     const String path = _replaySequence ? commandPath(_replayPath, _replayedCount + 1) : _replayPath;
-    if (!sendFile(path)) { if (!_replayError.length()) _replayError="Invalid IR data or transmitter error"; Serial0.println("[IR] "+_replayError); finishReplay(false); return; }
+    if (!sendFile(path)) { if (!_replayError.length()) _replayError="Invalid IR data or transmitter error"; Serial.println("[IR] "+_replayError); finishReplay(false); return; }
     ++_replayedCount;
     if (!_replaySequence || !SD_MMC.exists(commandPath(_replayPath, _replayedCount + 1))) {
         finishReplay(true);
@@ -517,7 +517,7 @@ bool IRService::ensureBrandIndex(const String& folder,const std::function<void()
     if(!ok) { invalidateBrandIndex(); return false; }
     if(_brandIndexComplete) std::sort(_brandIndex.begin(),_brandIndex.end(),brandLess);
     _brandIndexRoot=folder; _brandIndexValid=true;
-    Serial0.printf("[IRDB] index: %lu ms, %u cached brands, full=%u, heap=%u\n",
+    Serial.printf("[IRDB] index: %lu ms, %u cached brands, full=%u, heap=%u\n",
         (unsigned long)(millis()-started),unsigned(_brandIndex.size()),unsigned(_brandIndexComplete),unsigned(ESP.getFreeHeap()));
     return true;
 }

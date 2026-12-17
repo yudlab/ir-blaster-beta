@@ -15,7 +15,7 @@
 #include "app/components/Potentiometer.h"
 #include "wifi/WifiExplorer.h"
 #include "bluetooth/BluetoothService.h"
-#include "devices/WifiWebSocketTransport.h"
+#include "devices/UartTransport.h"
 #include "devices/Bts7960Device.h"
 #include "devices/MotorProfile.h"
 
@@ -32,7 +32,7 @@ private:
         HOME, MOUSE_MENU, MOUSE_MODE, MOUSE_SENSITIVITY, KEYBOARD_MENU, KEYBOARD_FILES, IR_MENU, IR_CAPTURE, IR_MULTI_NEXT, IR_REPLAY_LIST, IR_REPLAY_WAIT, IR_RESULT,
         SD_TOOLBOX, SD_BROWSER, SD_INFO, SD_RESULT,
         SD_FORMAT_CONFIRM, SD_DELETE_CONFIRM, IMAGE_VIEWER, WIFI_MODE, WIFI_NETWORK, WIFI_SESSION, BLE_MENU, BLE_PROGRESS, BLE_DEVICES, BLE_CONNECTED,
-        BLE_SERVICES, BLE_CHARACTERISTICS, BLE_ACTION, BLE_HEX, BLE_CONFIRM, BLE_MESSAGE, SYSTEM_INFO, MESSAGE, CAMERA_MENU, CAMERA_PHOTO, CAMERA_QR, CAMERA_RESULT, PIN_OBSERVER, SETTINGS, TRACKBALL_SETTINGS, TRACKBALL_VERTICAL, TRACKBALL_HORIZONTAL, DEVICES_MENU, DEVICE_BTS7690, DEVICE_BTS7960, DEVICE_PROFILES, DEVICE_PLAY, DEVICE_SETTINGS, DEVICE_COMP, DEVICE_ONSET, DEVICE_BOOST, DEVICE_MAX, DEVICE_PWM_FREQ, DEVICE_DEV5, DEVICE_DEV5_SUB
+        BLE_SERVICES, BLE_CHARACTERISTICS, BLE_ACTION, BLE_HEX, BLE_CONFIRM, BLE_MESSAGE, SYSTEM_INFO, MESSAGE, CAMERA_MENU, CAMERA_PHOTO, CAMERA_QR, CAMERA_RESULT, PIN_OBSERVER, SETTINGS, TRACKBALL_SETTINGS, TRACKBALL_VERTICAL, TRACKBALL_HORIZONTAL, DEVICES_MENU, DEVICE_BTS7960, DEVICE_PROFILES, DEVICE_PLAY, DEVICE_SETTINGS, DEVICE_COMP, DEVICE_ONSET, DEVICE_BOOST, DEVICE_MAX, DEVICE_PWM_FREQ
     };
 
     TFTDisplay _display;
@@ -78,7 +78,7 @@ private:
     WifiExplorer _wifi{_storage};
     WifiExplorer::State _lastWifiState = WifiExplorer::State::Off;
     BluetoothService _ble;
-    WifiWebSocketTransport _deviceTransport;
+    UartTransport _deviceTransport;
     Bts7960Device _motorDevice{_deviceTransport};
     MotorProfile _motorProfile{_storage};
     String _motorNote;
@@ -104,7 +104,6 @@ private:
     void loadMotorFiles();
     void finishMotorRecording(uint32_t now);
     void returnMotorPage(const String& note);
-    void finishCombinedReplay(const String& note);
     String _motorLastStatus, _motorLastDetail;
     bool isDeviceScreen() const;
     void selectDevice();
@@ -116,19 +115,14 @@ private:
     void startStopAllTasks();
     void updateStopAllTasks();
     bool _stopAllPending=false;
-    uint32_t _stopAllAt=0, _stopAllAckAt=0;
-    String _stopAllNote, _replayShutdownNote;
+    uint32_t _stopAllAt=0;
+    String _stopAllNote;
     bool isMotorScreen() const;
     void ensureMotorConnection();
     bool isControllerMenu() const;
-    String controllerMotorLabel() const;
     String controllerStatus() const;
     void updateControllerMenu();
     String _controllerLastView;
-    void renderDev5();
-    void updateDev5View();
-    uint8_t _dev5Unit=0;
-    String _dev5LastView;
     void drawMotorStatus();
     bool motorInputsValid() const;
     BluetoothService::State _lastBleState = BluetoothService::State::Off;

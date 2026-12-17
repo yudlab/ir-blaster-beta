@@ -8,17 +8,11 @@ public:
     explicit Bts7960Device(DeviceTransport& transport):transport_(transport){}
     bool begin();
     void update(bool inputValid,bool allowStart,int pot,uint8_t minimum,bool legacy,unsigned compensation,unsigned maximum=100,bool rawDuty=false,unsigned pwmHz=BtsWire::DefaultPwmHz);
-    bool queueButton(unsigned command);
     void requestStopAll();
     void finishStopAll() { stopAllRequested_=stopAllAcked_=false; readyAt_=millis(); }
     void recover(const char* reason) { fault(reason); }
     bool stopAllAcknowledged() const { return stopAllAcked_; }
-    bool buttonPending() const { return queuedButton_>=0 || (pending_ && lastAction_=='B'); }
     int lastSentPot() const { return lastPot_; }
-    uint32_t buttonAckSerial() const { return buttonAckSerial_; }
-    unsigned buttonAckCommand() const { return sentButton_; }
-    bool buttonAckAccepted() const { return buttonAckAccepted_; }
-    void cancelQueuedButton() { queuedButton_=-1; }
     bool zeroConfirmed() const { return state_==State::Active && lastPot_==0 &&
         status_.armed && !status_.target && !status_.actual; }
     bool frequencyConfirmed(unsigned requested) const {
@@ -47,10 +41,7 @@ private:
     char lastAction_=0;
     uint32_t retryAt_=0;
     uint32_t sentAt_=0,lastAck_=0,connectedAt_=0,readyAt_=0,lastDutyAt_=0;
-    int lastPot_=-1, queuedButton_=-1;
-    uint32_t queuedButtonAt_=0, buttonAckSerial_=0;
-    unsigned sentButton_=0;
-    bool buttonAckAccepted_=false;
+    int lastPot_=-1;
     unsigned appliedComp_=UINT32_MAX,sentComp_=0,sentPwmHz_=0;
     void event(DeviceTransport::Event event,const uint8_t* p,size_t n);
     bool send(char action,unsigned value);

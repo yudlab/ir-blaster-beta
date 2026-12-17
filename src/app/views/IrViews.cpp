@@ -32,7 +32,7 @@ void Application::updateIr() {
     }
     if (_screen==Screen::IR_REPLAY_WAIT && _ir.replayFinished()) {
         if (_ir.replaySucceeded()) {
-            Serial0.println("[IR] Command transmitted");
+            Serial.println("[IR] Command transmitted");
             // Immediately return to the same button so another select repeats it.
             if (_irFromStorage && !_irCsv.length()) returnIrList();
             else {

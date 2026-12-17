@@ -38,13 +38,13 @@ void Potentiometer::updateNative(uint32_t now) {
         if (esp_efuse_read_field_bit(ESP_EFUSE_STRAP_JTAG_SEL)) {
             _strapBlocked = true;
             _valid = false;
-            Serial0.println("[POT] GPIO3 blocked: STRAP_JTAG_SEL is set; do not connect");
+            Serial.println("[POT] GPIO3 blocked: STRAP_JTAG_SEL is set; do not connect");
             return;
         }
         analogReadResolution(12);
         analogSetPinAttenuation(PotConfig::PIN_ADC, ADC_11db);
         _configured = true;
-        Serial0.println("[POT] GPIO3 ADC1 enabled; STRAP_JTAG_SEL=0");
+        Serial.println("[POT] GPIO3 ADC1 enabled; STRAP_JTAG_SEL=0");
     }
     uint32_t rawSum = 0, mvSum = 0;
     for (int i = 0; i < 4; ++i) {

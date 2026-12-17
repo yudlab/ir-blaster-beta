@@ -28,7 +28,7 @@ bool CameraService::begin(bool qrMode) {
     _payload.clear();
     _qrMode = qrMode;
     if (qrMode && !psramFound()) {
-        Serial0.println("[CAM] QR scanning requires working PSRAM");
+        Serial.println("[CAM] QR scanning requires working PSRAM");
         return false;
     }
     camera_config_t c = {};
@@ -48,7 +48,7 @@ bool CameraService::begin(bool qrMode) {
     c.fb_location = psramFound() ? CAMERA_FB_IN_PSRAM : CAMERA_FB_IN_DRAM;
     const esp_err_t result = esp_camera_init(&c);
     if (result != ESP_OK) {
-        Serial0.printf("[CAM] init failed: 0x%x\n", result);
+        Serial.printf("[CAM] init failed: 0x%x\n", result);
         return false;
     }
     _ready = true;
@@ -124,12 +124,12 @@ bool CameraService::saveQr(StorageManager& storage, String& path) {
 bool CameraService::savePhoto(StorageManager& storage, String& path) {
     if (!_ready || _qrMode) return false;
     if (!_previewFrame) {
-        Serial0.println("[CAM] Capture: no preview frame yet");
+        Serial.println("[CAM] Capture: no preview frame yet");
         return false;
     }
     const bool ok = saveBytes(storage, "/DCIM", "IMG_", ".jpg",
         _previewFrame->buf, _previewFrame->len, path);
-    Serial0.printf("[CAM] Capture %s: %s (%u bytes)\n",
+    Serial.printf("[CAM] Capture %s: %s (%u bytes)\n",
         ok ? "saved" : "failed", path.c_str(), unsigned(_previewFrame->len));
     return ok;
 }

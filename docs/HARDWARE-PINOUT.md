@@ -15,6 +15,7 @@ Target: GOOUUU ESP32-S3-CAM N16R8. Camera restored; trackball uses one SX1509 at
 | USB native D- / D+ | 19 / 20 |
 | SD CMD / CLK / D0 | 38 / 39 / 40 |
 | TFT MOSI / SCLK / DC / CS | 41 / 42 / 45 / 47 |
+| Motor UART0 TX / RX | 43 / 44 (isolate USB-UART bridge TX first) |
 | Onboard RGB LED | 48 |
 
 | BlackBerry trackball label | SX1509 I/O |
@@ -47,13 +48,13 @@ Serial commands: LED R 128, LED G 64, LED B 255, LED W 0, LED RGBW 32 64 128 0, 
 
 Use a dedicated second SX1509 at 0x3F on the same I2C bus. This keeps card removal independent of trackball input. Proposed contacts: 1 GND, 2 switched/current-limited 3.3 V, 3-12 SX1509 #2 IO0-9 respectively. IO10-15 remain spare (e.g. detection/enable). Card logic is 3.3 V digital only; no native ADC, UART or arbitrary frequency PWM on SX1509. Do not connect card contacts directly to 5 V, motors, or unknown signals. Use protection, ground-first contacts, power switch, and high-impedance signal buffers/ESD protection as appropriate. Firmware does not drive this connector or enable card power yet.
 
-## Proposed six-contact equipment port
+## Arduino Mega Pro equipment UART
 
-1: 3.3 V regulated output; 2: protected 5 V output; 3: GND; 4: RX (device input); 5: TX (device output); 6: AUX (analogue input OR PWM output via protected switching, not both simultaneously). RX/TX remain unassigned until a UART bridge or native GPIO remap is selected. UART0 GPIO43/44 are used by Serial0/programming and must not be wired to equipment without resolving that conflict. GPIO3/46 are strapping pins, not default external contacts. With camera, USB, SD, IR and TFT retained, GPIO3 is the only unassigned ADC1 pin; it is usable conditionally for the potentiometer after checking the JTAG strapping eFuse. An external I2C ADC is the alternative. Use a dedicated PWM generator/controller for motor-driver duty commands. For simultaneous pot recording and PWM replay, use separate signal paths or a smart UART accessory; never drive a pot wiper. Use separate motor supply, shared ground as appropriate, level shifting and hardware stop/enable with safe startup and communication timeout. No motor control is enabled by this commit.
+GPIO43 (TX) and GPIO44 (RX) are now dedicated to the Mega Pro motor UART0 (115200, 8N1). Cross TX to RX and RX to TX with appropriate 3.3 V/5 V translation and a common logic ground. If the PCB has a USB-UART bridge driving GPIO44, isolate that bridge TX before wiring the Mega TX. Disconnect the Mega UART wires for UART0 flashing; application logs and commands are now native USB CDC. Other pins remain assigned as above. The optional expansion connector remains a separate design and does not provide the motor UART. See [Devices](DEVICES.md) and the receiver's wiring guide.
 
 ## Bring-up diagnostics
 
-I2C now starts at 100 kHz and prints the address scan on UART0 (115200 baud). Send uppercase SCAN followed by newline to repeat. SDA GPIO14 and SCL GPIO21 are unchanged. Check both lines idle near 3.3 V, common ground, power and reset high, and address straps (00=0x3E, 01=0x3F, 10=0x70, 11=0x71). Do not share GPIO21 with TFT BL/BLK: connect the backlight to its rated supply independently. TFT RES must be held high externally. TFT displays red, green and blue for 250 ms each on startup before I2C setup. A blank screen despite the colour test is not explained by a missing SX1509. The TFT driver has no MISO readback; software cannot confirm the panel received the commands. Temporarily isolate the expander and disconnect the RGBW drivers when checking wiring. No automatic address reassignment (second address is reserved for the card slot).
+I2C now starts at 100 kHz and prints the address scan on native USB CDC (115200 monitor setting). Send uppercase SCAN followed by newline to repeat. SDA GPIO14 and SCL GPIO21 are unchanged. Check both lines idle near 3.3 V, common ground, power and reset high, and address straps (00=0x3E, 01=0x3F, 10=0x70, 11=0x71). Do not share GPIO21 with TFT BL/BLK: connect the backlight to its rated supply independently. TFT RES must be held high externally. TFT displays red, green and blue for 250 ms each on startup before I2C setup. A blank screen despite the colour test is not explained by a missing SX1509. The TFT driver has no MISO readback; software cannot confirm the panel received the commands. Temporarily isolate the expander and disconnect the RGBW drivers when checking wiring. No automatic address reassignment (second address is reserved for the card slot).
 
 ## Analogue potentiometer and Pin Observer
 
@@ -85,7 +86,7 @@ Pot direction is inverted by default (`PotConfig::INVERT_PERCENTAGE=true`): the 
 
 ## Trackball indicators
 
-SX1509 primary 0x3E: idle blue heartbeat (250 ms every 1600 ms) and three quick selection flashes; running motor, recording, replay, shutdown, active Dev5 level/button pulse, IR recording/replay or USB keyboard job uses yellow (red+green, 800 ms fade in, 800 ms fade out, 400 ms dark). Loading uses a fast blue blink (150 ms on/off), starting immediately before storage work, and is serviced during IR directory/brand/CSV and SD Explorer scans. Loading temporarily takes priority over yellow; otherwise active tasks take priority over selection flashes. Automatic red error pulses are disabled; screen/serial diagnostics remain. LED timings and yellow colour balance are configurable in include/config.h. No blocking animation delays. Direct GPIO PWM depends on the application loop; external driver mode provides hardware PWM.
+SX1509 primary 0x3E: idle blue heartbeat (250 ms every 1600 ms) and three quick selection flashes; running motor, recording, replay, shutdown, IR recording/replay or USB keyboard job uses yellow (red+green, 800 ms fade in, 800 ms fade out, 400 ms dark). Loading uses a fast blue blink (150 ms on/off), starting immediately before storage work, and is serviced during IR directory/brand/CSV and SD Explorer scans. Loading temporarily takes priority over yellow; otherwise active tasks take priority over selection flashes. Automatic red error pulses are disabled; screen/serial diagnostics remain. LED timings and yellow colour balance are configurable in include/config.h. No blocking animation delays. Direct GPIO PWM depends on the application loop; external driver mode provides hardware PWM.
 
 ## Full-screen camera and trackball hold
 

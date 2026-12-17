@@ -34,11 +34,11 @@ bool readReg(uint8_t reg,uint8_t& value) {
     Wire.write(reg);
     const uint8_t status = Wire.endTransmission(false);
     if (status != 0) {
-        Serial0.printf("[SX1509] Read reg 0x%02X: I2C error %u\n", reg, status);
+        Serial.printf("[SX1509] Read reg 0x%02X: I2C error %u\n", reg, status);
         return false;
     }
     if (Wire.requestFrom(static_cast<int>(TrackballConfig::ADDRESS),1)!=1) {
-        Serial0.printf("[SX1509] Read reg 0x%02X: no data\n", reg);
+        Serial.printf("[SX1509] Read reg 0x%02X: no data\n", reg);
         return false;
     }
     value=Wire.read(); return true;
@@ -47,7 +47,7 @@ bool writeReg(uint8_t reg,uint8_t value) {
     Wire.beginTransmission(TrackballConfig::ADDRESS);
     Wire.write(reg); Wire.write(value);
     const uint8_t status = Wire.endTransmission();
-    if (status != 0) Serial0.printf("[SX1509] Write reg 0x%02X: I2C error %u\n", reg, status);
+    if (status != 0) Serial.printf("[SX1509] Write reg 0x%02X: I2C error %u\n", reg, status);
     return status==0;
 }
 bool modify(uint8_t reg,uint8_t mask,uint8_t value) {
@@ -85,7 +85,7 @@ bool Sx1509Trackball::configureLedOutputs() {
         _lastLedBits=0; _lastLedWriteAt=millis();
         if(!writeReg(DATA_B,_bankBBase) || !modify(OPEN_DRAIN_B,outputs,0) ||
            !modify(DIR_B,outputs,0)) return false;
-        Serial0.println("[SX1509] LEDs: direct active-high GPIO PWM");
+        Serial.println("[SX1509] LEDs: direct active-high GPIO PWM");
         return true;
     }
     // The SX1509 LED engine sinks current; use an external inverting
@@ -102,7 +102,7 @@ bool Sx1509Trackball::configureLedOutputs() {
     }
     if(!modify(DIR_B,outputs,0) || !modify(LED_ENABLE_B,outputs,outputs) ||
        !modify(DATA_B,outputs,0)) return false;
-    Serial0.println("[SX1509] LEDs: open-drain hardware PWM");
+    Serial.println("[SX1509] LEDs: open-drain hardware PWM");
     return true;
 }
 bool Sx1509Trackball::begin() {
@@ -113,17 +113,17 @@ bool Sx1509Trackball::begin() {
     const uint8_t status = Wire.endTransmission();
     if (status != 0) {
         _ready = false;
-        Serial0.printf("[SX1509] No ACK at 0x%02X (Wire error %u); retrying\n", TrackballConfig::ADDRESS, status);
+        Serial.printf("[SX1509] No ACK at 0x%02X (Wire error %u); retrying\n", TrackballConfig::ADDRESS, status);
         return false;
     }
     _ready=configure();
-    if (!_ready) Serial0.println("[SX1509] Address ACK received but register configuration failed");
-    Serial0.printf("[SX1509] Trackball 0x%02X: %s\n",TrackballConfig::ADDRESS,
+    if (!_ready) Serial.println("[SX1509] Address ACK received but register configuration failed");
+    Serial.printf("[SX1509] Trackball 0x%02X: %s\n",TrackballConfig::ADDRESS,
         _ready?"ready (LED IO12-15)":"not ready; retrying");
     return _ready;
 }
 void Sx1509Trackball::offline() {
-    if(_ready) Serial0.println("[SX1509] Trackball disconnected");
+    if(_ready) Serial.println("[SX1509] Trackball disconnected");
     _ready=false; _sampleValid=false; _lastAttempt=millis();
     _rawInputs=0xFF;
 }
@@ -178,7 +178,7 @@ void Sx1509Trackball::printLedDiagnostics() {
     uint8_t data=0, dir=0, drain=0, enable=0;
     const bool ok=_ready && readReg(DATA_B,data) && readReg(DIR_B,dir) &&
         readReg(OPEN_DRAIN_B,drain) && readReg(LED_ENABLE_B,enable);
-    Serial0.printf("[LED] ready=%u readback=%u RGBW=%u,%u,%u,%u expectedIO=0x%02X DATA_B=0x%02X DIR_B=0x%02X OD_B=0x%02X LED_EN_B=0x%02X\n",
+    Serial.printf("[LED] ready=%u readback=%u RGBW=%u,%u,%u,%u expectedIO=0x%02X DATA_B=0x%02X DIR_B=0x%02X OD_B=0x%02X LED_EN_B=0x%02X\n",
         unsigned(_ready),unsigned(ok),unsigned(_brightness[0]),unsigned(_brightness[1]),unsigned(_brightness[2]),unsigned(_brightness[3]),
         unsigned(_lastLedBits),unsigned(data),unsigned(dir),unsigned(drain),unsigned(enable));
 }

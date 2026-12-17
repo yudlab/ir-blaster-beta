@@ -13,7 +13,7 @@ scanner. Existing page limits are preserved. The index is discarded when
 entering SD Explorer (which permits remount and edits). Use IR > Refresh remote
 index after changing /codes outside the app. No index files or database changes
 are written to the card. First opening still needs one directory scan.
-UART0 logs index time, cached names, completeness and free heap.
+Native USB CDC logs index time, cached names, completeness and free heap.
 
 Blue loading feedback is serviced while indexing. Exact speed depends on SD
 card and directory size; timing must be measured on hardware.

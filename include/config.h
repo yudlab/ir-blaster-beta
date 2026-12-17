@@ -106,12 +106,13 @@ namespace CardSlotConfig {
     constexpr int PIN_DIGITAL[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
     constexpr int CONTACT_COUNT = 12; // 1 GND, 2 switched 3.3 V, 3-12 digital.
 }
-// Equipment connector is a proposed I2C UART bridge plus ADC/PWM hardware.
-// Native UART0 remains reserved for programming and diagnostics.
+// Native UART0 is dedicated to the Arduino Mega link. Isolate any onboard
+// USB-UART bridge TX from GPIO44 before connecting the level-shifted Mega TX.
 namespace EquipmentPortConfig {
     constexpr int CONTACT_COUNT = 6;
-    constexpr int PIN_RX = -1; // Not assigned to native GPIO.
-    constexpr int PIN_TX = -1;
+    constexpr int PIN_RX = 44;
+    constexpr int PIN_TX = 43;
+    constexpr uint32_t BAUD = 115200;
     constexpr int PIN_AUX = -1;
 }
 

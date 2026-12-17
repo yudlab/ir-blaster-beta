@@ -1,18 +1,18 @@
 #include "Bts7960Device.h"
-#include "devices/Bts7960WifiConfig.h"
+#include "devices/BtsSerialConfig.h"
 #include "devices/MotorScale.h"
 
 bool Bts7960Device::begin() {
-    stop(); state_=State::Connecting; message_="Connecting to motor AP";
+    stop(); state_=State::Connecting; message_="Connecting to Arduino Mega";
     if(!transport_.begin([this](DeviceTransport::Event e,const uint8_t* p,size_t n){event(e,p,n);})) {
         fault(transport_.error()); return false;
     }
     return true;
 }
 void Bts7960Device::fault(const char* reason) {
-    state_=State::Fault; message_=reason; closePending_=true; pending_=false; queuedButton_=-1;
+    state_=State::Fault; message_=reason; closePending_=true; pending_=false;
     retryAt_=millis();
-    Serial0.printf("[BTS] %s\n",reason);
+    Serial.printf("[BTS] %s\n",reason);
 }
 void Bts7960Device::event(DeviceTransport::Event e,const uint8_t* p,size_t n) {
     if(closePending_ || state_==State::Off || state_==State::Fault) return;
@@ -39,11 +39,11 @@ void Bts7960Device::event(DeviceTransport::Event e,const uint8_t* p,size_t n) {
         } else if(state_==State::Connecting) state_=State::Ready;
         return;
     }
-    if(!next.ready || next.reverse || (!next.interlock && (next.armed || next.target || next.actual))) { fault("Motor/interlock fault - reconnect"); return; }
+    if(!next.ready || !next.extended || !next.pwmHz || next.reverse || (!next.interlock && (next.armed || next.target || next.actual))) { fault("Motor/interlock fault - reconnect"); return; }
     if(state_==State::Connecting) {
         if(next.armed) { fault("Unexpected active motor"); return; }
         state_=State::Ready; readyAt_=lastAck_;
-        message_=!next.interlock?"Connected - interlock open":next.pwmHz?"Connected - stopped":"Connected - legacy PWM fixed";
+        message_=!next.interlock?"Connected - interlock open":"Connected - stopped";
     } else if(action=='F') {
         if(next.target || next.actual || next.armed!=(state_==State::Active) || next.pwmHz!=sentPwmHz_) {
             fault("PWM frequency ACK invalid"); return;
@@ -57,11 +57,8 @@ void Bts7960Device::event(DeviceTransport::Event e,const uint8_t* p,size_t n) {
                 fault("Compensation ACK mismatch"); return;
             }
             message_="Boost unavailable - disabled";
-            Serial0.println("[BTS] Receiver reports boost disabled");
+            Serial.println("[BTS] Receiver reports boost disabled");
         }
-    } else if(action=='B') {
-        if(!next.dev5 || next.armed!=(state_==State::Active) || !next.buttonResult) { fault("Invalid auxiliary ACK"); return; }
-        ++buttonAckSerial_; buttonAckAccepted_=next.buttonResult==1;
     } else if(state_==State::Starting && action=='A') {
         if(!next.armed) { state_=State::Ready; readyAt_=lastAck_; message_="Connected - control not ready"; return; }
         state_=State::Active; lastPot_=-1; message_="Control ready";
@@ -72,11 +69,10 @@ void Bts7960Device::event(DeviceTransport::Event e,const uint8_t* p,size_t n) {
         }
         if(!next.armed || action!='D') { fault("Remote control lost - reconnect"); return; }
     } else if(next.armed || action!='Q') fault("Unexpected motor state");
-    else if(state_==State::Ready) message_=!next.interlock?"Connected - interlock open":next.pwmHz?"Connected - stopped":"Connected - legacy PWM fixed";
+    else if(state_==State::Ready) message_=!next.interlock?"Connected - interlock open":"Connected - stopped";
 }
 bool Bts7960Device::send(char action,unsigned value) {
     if(pending_ || !status_.nonce) return false;
-    if(action=='B') sentButton_=value;
     BtsWire::Command c{status_.nonce,action,value};
     char text[96]; BtsWire::formatCommand(text,c);
     pending_=true; lastAction_=action; sentAt_=millis();
@@ -84,15 +80,10 @@ bool Bts7960Device::send(char action,unsigned value) {
     return true;
 }
 void Bts7960Device::requestStopAll() {
-    queuedButton_=-1; stopAllRequested_=true; stopAllAcked_=false;
-}
-bool Bts7960Device::queueButton(unsigned command) {
-    if(stopAllRequested_ || command>5 || command%3==2 || (state_!=State::Active && state_!=State::Ready) || !status_.dev5Power || !status_.buttonsReady ||
-       status_.buttonsBusy || buttonPending()) return false;
-    queuedButton_=int(command); queuedButtonAt_=millis(); return true;
+    stopAllRequested_=true; stopAllAcked_=false;
 }
 void Bts7960Device::stop(const char* reason) {
-    queuedButton_=-1; stopAllRequested_=stopAllAcked_=false;
+    stopAllRequested_=stopAllAcked_=false;
     if(linkUp_) transport_.send("BTS1 0 S 0");
     transport_.stop(); state_=State::Off; pending_=closePending_=zeroPending_=linkUp_=false;
     status_={}; lastAction_=0; lastPot_=-1; appliedComp_=UINT32_MAX; message_=reason;
@@ -119,8 +110,6 @@ void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minim
         if(linkUp_) transport_.send("BTS1 0 S 0");
         transport_.stop(); linkUp_=false; closePending_=false; status_={}; lastPot_=-1; zeroPending_=false; return;
     }
-    // A queued physical button press must not fire much later after duty traffic.
-    if(queuedButton_>=0 && now-queuedButtonAt_>=600) queuedButton_=-1;
     if(pending_ || !status_.nonce) return;
     if(stopAllRequested_) {
         if(!stopAllAcked_) send('X',0);
@@ -134,10 +123,7 @@ void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minim
     if(!BtsWire::validPwmHz(pwmHz)) { fault("Invalid PWM frequency"); return; }
     if(state_==State::Ready) {
         if(frequencySupported() && !frequencyConfirmed(pwmHz)) { sentPwmHz_=pwmHz; send('F',pwmHz); }
-        else if(queuedButton_>=0) {
-            const unsigned command=unsigned(queuedButton_); queuedButton_=-1;
-            if(status_.dev5Power && status_.buttonsReady && !status_.buttonsBusy) send('B',command);
-        } else if(appliedComp_!=comp) { sentComp_=comp; send('C',comp); }
+        else if(appliedComp_!=comp) { sentComp_=comp; send('C',comp); }
         else if(inputValid && allowStart && status_.interlock && now-readyAt_>=BtsConfig::SessionStartMs) {
             state_=State::Starting; message_="Starting control session"; send('A',0);
         } else if(now-lastAck_>=BtsConfig::CommandMs) send('Q',0);
@@ -158,9 +144,5 @@ void Bts7960Device::update(bool inputValid,bool allowStart,int pot,uint8_t minim
         if(send('D',MotorScale::boundedDuty(rawDuty?unsigned(pot):MotorScale::duty(unsigned(pot),minimum,status_.cap,legacy),maximum,status_.cap,appliedComp_%100))) {
             lastPot_=pot; lastDutyAt_=now; if(pot==0) zeroPending_=false;
         }
-    } else if(queuedButton_>=0) {
-        const unsigned command=unsigned(queuedButton_); queuedButton_=-1;
-        // Duty changes/keepalive have priority. Auxiliary presses cannot renew the motor lease.
-        if(status_.dev5Power && status_.buttonsReady && !status_.buttonsBusy) send('B',command);
     }
 }
